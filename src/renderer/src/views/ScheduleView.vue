@@ -19,6 +19,7 @@ import {
 import { actualMsByTodo, aggregateDaySegments, placeJournals } from '@shared/timeline'
 import { groupItems } from '../utils'
 import { useAddTodo } from '../composables/useAddTodo'
+import { activityEnabled } from '../composables/useActivityEnabled'
 import { topFor } from '../timeline-geometry'
 import ScheduleEditor from '../components/ScheduleEditor.vue'
 import SegmentEditor from '../components/SegmentEditor.vue'
@@ -114,7 +115,9 @@ const nowLineTop = computed(() => {
 })
 
 const showPlan = computed(() => !narrow.value || narrowTrack.value === 'plan')
-const showActual = computed(() => !narrow.value || narrowTrack.value === 'actual')
+const showActual = computed(
+  () => activityEnabled.value && (!narrow.value || narrowTrack.value === 'actual')
+)
 const showJournal = computed(() =>
   narrow.value ? narrowTrack.value === 'journal' : timedJournals.value.length > 0
 )
@@ -169,16 +172,19 @@ function flashError(e: unknown): void {
 async function refresh(): Promise<void> {
   const seq = ++refreshSeq
   try {
-    const [scheduled, all, daySegments, dayJournals] = await Promise.all([
+    const daySegments = activityEnabled.value
+      ? window.api.segments.list(day.value)
+      : Promise.resolve<Segment[]>([])
+    const [scheduled, all, segmentsOfDay, dayJournals] = await Promise.all([
       window.api.todos.scheduled(weekStart.value, weekEnd.value),
       window.api.todos.list(),
-      window.api.segments.list(day.value),
+      daySegments,
       window.api.journal.list(day.value)
     ])
     if (seq !== refreshSeq) return
     weekTodos.value = scheduled
     allTodos.value = all
-    segments.value = daySegments
+    segments.value = segmentsOfDay
     journals.value = dayJournals
   } catch (e) {
     if (seq === refreshSeq) flashError(e)
@@ -360,6 +366,16 @@ watch(day, async () => {
   scrollToCurrentTime()
 })
 
+// 活动记录开关变化:关闭时清空实际轨并退回「计划」;重新开启时补拉当天片段。
+watch(activityEnabled, async (on) => {
+  if (!on) {
+    segments.value = []
+    if (narrowTrack.value === 'actual') narrowTrack.value = 'plan'
+    return
+  }
+  await refresh()
+})
+
 onMounted(async () => {
   mediaQuery = window.matchMedia('(max-width: 899px)')
   narrow.value = mediaQuery.matches
@@ -368,10 +384,12 @@ onMounted(async () => {
   offTodos = window.api.todos.onChanged(() => {
     void refresh()
   })
-  void window.api.tracker
-    .getStatus()
-    .then((s) => (tracking.value = s))
-    .catch(() => {})
+  if (activityEnabled.value) {
+    void window.api.tracker
+      .getStatus()
+      .then((s) => (tracking.value = s))
+      .catch(() => {})
+  }
   await refresh()
   await nextTick()
   scrollToCurrentTime()
@@ -427,7 +445,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <label class="idle-toggle">
+      <label v-if="activityEnabled" class="idle-toggle">
         <input v-model="hideIdle" type="checkbox" />
         <span>隐藏空闲</span>
       </label>
@@ -437,7 +455,13 @@ onBeforeUnmount(() => {
       <section class="day-panel">
         <div v-if="narrow" class="segmented">
           <button :class="{ active: narrowTrack === 'plan' }" @click="narrowTrack = 'plan'">计划</button>
-          <button :class="{ active: narrowTrack === 'actual' }" @click="narrowTrack = 'actual'">实际</button>
+          <button
+            v-if="activityEnabled"
+            :class="{ active: narrowTrack === 'actual' }"
+            @click="narrowTrack = 'actual'"
+          >
+            实际
+          </button>
           <button :class="{ active: narrowTrack === 'journal' }" @click="narrowTrack = 'journal'">日志</button>
         </div>
 

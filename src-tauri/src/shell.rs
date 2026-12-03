@@ -67,10 +67,16 @@ static QUICK_ADD_SHOW_PENDING: AtomicBool = AtomicBool::new(false);
 // 纯函数(供托盘 label 与快捷键错误消息复用,可单测)
 // ---------------------------------------------------------------------------
 
-/// 托盘「下班 / 恢复记录」菜单 label:追踪不可用时以 label 本身表达(菜单项无 tooltip),
-/// 否则依 off-work 状态切换。
-pub fn off_work_label(off_work: bool, tracking_unavailable: bool) -> &'static str {
-    if tracking_unavailable {
+/// 托盘「下班 / 恢复记录」菜单 label:活动记录关闭时以 label 表达关闭态;
+/// 追踪不可用时以 label 本身表达(菜单项无 tooltip);否则依 off-work 状态切换。
+pub fn off_work_label(
+    off_work: bool,
+    tracking_unavailable: bool,
+    activity_enabled: bool,
+) -> &'static str {
+    if !activity_enabled {
+        "活动记录已关闭"
+    } else if tracking_unavailable {
         "活动记录不可用"
     } else if off_work {
         "恢复记录"
@@ -79,9 +85,9 @@ pub fn off_work_label(off_work: bool, tracking_unavailable: bool) -> &'static st
     }
 }
 
-/// 托盘「下班 / 恢复记录」是否可点:追踪不可用时禁用置灰(ADR 0004)。
-pub fn off_work_item_enabled(tracking_unavailable: bool) -> bool {
-    !tracking_unavailable
+/// 托盘「下班 / 恢复记录」是否可点:活动记录关闭或追踪不可用时禁用置灰(ADR 0004)。
+pub fn off_work_item_enabled(tracking_unavailable: bool, activity_enabled: bool) -> bool {
+    activity_enabled && !tracking_unavailable
 }
 
 /// 托盘 tooltip:追踪不可用时附加常驻说明(窗口关闭后仍可见的提示位)。
@@ -272,7 +278,10 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_menu_event(|app, event| {
             if event.id() == TRAY_TOGGLE_ID {
-                // 追踪不可用时菜单项已禁用(此处防御性早退,理论上不可达)。
+                // 活动记录关闭 / 追踪不可用时菜单项已禁用(此处防御性早退,理论上不可达)。
+                if !TRACKER.get().map(|t| t.is_enabled()).unwrap_or(true) {
+                    return;
+                }
                 if crate::platform::tracking_unavailable_reason().is_some() {
                     return;
                 }
@@ -305,17 +314,22 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn refresh_tray_menu(app: &AppHandle) -> tauri::Result<()> {
     let off_work = TRACKER.get().map(|t| t.get_off_work()).unwrap_or(false);
     let unavailable = crate::platform::tracking_unavailable_reason().is_some();
+    // 以 DB 设置为准(启动时 tracker 可能因平台守卫未同步启用态)。
+    let activity_enabled = {
+        let g = crate::db::get();
+        g.as_ref().map(|c| settings::activity_enabled(c)).unwrap_or(true)
+    };
     if let Some(item) = TRAY_TOGGLE_ITEM.lock().expect("tray toggle mutex poisoned").as_ref() {
-        item.set_text(off_work_label(off_work, unavailable))?;
-        return item.set_enabled(off_work_item_enabled(unavailable));
+        item.set_text(off_work_label(off_work, unavailable, activity_enabled))?;
+        return item.set_enabled(off_work_item_enabled(unavailable, activity_enabled));
     }
     // 全功能托盘(切片6):[下班切换] --- [更新项] [显示主窗口] [退出]。
     let update_state = crate::update::get_state();
     let toggle = MenuItem::with_id(
         app,
         TRAY_TOGGLE_ID,
-        off_work_label(off_work, unavailable),
-        off_work_item_enabled(unavailable),
+        off_work_label(off_work, unavailable, activity_enabled),
+        off_work_item_enabled(unavailable, activity_enabled),
         None::<&str>,
     )?;
     let update = MenuItem::with_id(
@@ -478,19 +492,26 @@ mod tests {
 
     #[test]
     fn off_work_label_toggles_with_state() {
-        assert_eq!(off_work_label(false, false), "下班 / 停止记录");
-        assert_eq!(off_work_label(true, false), "恢复记录");
+        assert_eq!(off_work_label(false, false, true), "下班 / 停止记录");
+        assert_eq!(off_work_label(true, false, true), "恢复记录");
     }
 
     #[test]
     fn off_work_entry_disabled_when_tracking_unavailable() {
         // 不可用态盖过 off-work 状态:label 与可点性都表达"不可用"。
-        assert_eq!(off_work_label(false, true), "活动记录不可用");
-        assert_eq!(off_work_label(true, true), "活动记录不可用");
-        assert!(!off_work_item_enabled(true));
-        assert!(off_work_item_enabled(false));
+        assert_eq!(off_work_label(false, true, true), "活动记录不可用");
+        assert_eq!(off_work_label(true, true, true), "活动记录不可用");
+        assert!(!off_work_item_enabled(true, true));
+        assert!(off_work_item_enabled(false, true));
         assert_eq!(tray_tooltip(true), "Herbie — 活动记录不可用");
         assert_eq!(tray_tooltip(false), "Herbie");
+    }
+
+    #[test]
+    fn off_work_entry_disabled_when_activity_feature_off() {
+        assert_eq!(off_work_label(false, false, false), "活动记录已关闭");
+        assert_eq!(off_work_label(true, false, false), "活动记录已关闭");
+        assert!(!off_work_item_enabled(false, false));
     }
 
     #[test]

@@ -3,6 +3,11 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { TrackingStatus, UpdateState, UpdateVersion } from '@shared/types'
 import { UPDATE_SETTINGS_KEYS } from '@shared/types'
 import { captureAccelerator } from '../utils'
+import {
+  activityEnabled,
+  applyActivityEnabled,
+  setActivityEnabled
+} from '../composables/useActivityEnabled'
 
 const shortcut = ref('')
 const mainShortcut = ref('')
@@ -20,6 +25,7 @@ const autoUpdateCheck = ref(true)
 const updateSkipCertCheck = ref(false)
 const autoUpdateError = ref<string | null>(null)
 const updateSkipCertError = ref<string | null>(null)
+const activityError = ref<string | null>(null)
 const updateState = ref<UpdateState>({ kind: 'idle' })
 const updateVersion = ref<UpdateVersion>({ sha: null, devBuild: true, lastCheck: null })
 // 追踪能力状态(Tracking Unavailable 的设置页状态行,ADR 0004)。
@@ -40,6 +46,7 @@ async function load(): Promise<void> {
   shortcutError.value = (all.shortcutError as string) || null
   mainShortcutError.value = (all.mainShortcutError as string) || null
   autostart.value = all.autostart === 'true'
+  applyActivityEnabled(all.activityEnabled)
   autoUpdateCheck.value = (all.autoUpdateCheck as string) !== 'false'
   updateSkipCertCheck.value = (all.updateSkipCertCheck as string) === 'true'
   lastUpdateError.value = (all.lastUpdateError as string) || null
@@ -52,6 +59,18 @@ async function onToggleAutostart(): Promise<void> {
   } catch (e) {
     autostart.value = !autostart.value
     autostartError.value = String(e)
+  }
+}
+
+/** 活动记录开关立即生效(与「下班」一致):成功后 App 隐藏页签/控件,后端停止采集。 */
+async function onToggleActivity(): Promise<void> {
+  const target = activityEnabled.value
+  try {
+    await setActivityEnabled(target)
+    activityError.value = null
+  } catch (e) {
+    activityEnabled.value = !target
+    activityError.value = String(e)
   }
 }
 
@@ -232,7 +251,17 @@ onBeforeUnmount(() => {
       <p v-if="autostartError" class="error">{{ autostartError }}</p>
 
       <h2 class="section-title">活动记录</h2>
-      <div class="field wide">
+      <label class="field wide">
+        <div class="check-row">
+          <input type="checkbox" v-model="activityEnabled" @change="onToggleActivity" />
+          <span>启用活动记录</span>
+        </div>
+        <em class="hint">
+          关闭后停止采集前台 / 空闲片段，并隐藏「时间」页签、日程实际轨与「下班」入口；历史记录仍保留
+        </em>
+      </label>
+      <p v-if="activityError" class="error">{{ activityError }}</p>
+      <div v-if="activityEnabled" class="field wide">
         <span>状态</span>
         <span>{{ tracking?.available ? '正常记录' : '不可用' }}</span>
         <em v-if="tracking && !tracking.available" class="hint">{{ tracking.reason }}</em>

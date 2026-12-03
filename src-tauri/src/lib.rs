@@ -65,6 +65,14 @@ pub fn start_tracking_system(_app: &tauri::AppHandle) {
     let t = TRACKER.get().expect("tracker");
     // 对齐 TS `start(deps)`:置 started 标志(当前仅供状态确认,轮询/电源不依赖)。
     t.start(&mut ProdDeps);
+    // 活动记录为可选功能:启动即按设置决定是否采集;关闭时顺手关掉残留开放段。
+    let activity_enabled = {
+        let g = db::get();
+        g.as_ref()
+            .map(|c| settings::activity_enabled(c))
+            .unwrap_or(true)
+    };
+    t.set_enabled(&GlobalConn, &mut ProdDeps, activity_enabled);
 
     let hook = ForegroundHook::new();
     let gated = t.gate_notifier(hook);
@@ -146,6 +154,12 @@ fn settings_set(app: tauri::AppHandle, key: String, value: String) -> Result<(),
     }
     if key == settings::KEY_MAIN_SHORTCUT {
         shell::reregister_main_shortcut(&app);
+    }
+    // 活动记录开关立即生效:关闭即关开放段并停止采集,重新开启则恢复(托盘 label 随之刷新)。
+    if key == settings::KEY_ACTIVITY_ENABLED {
+        if let Some(t) = TRACKER.get() {
+            t.set_enabled(&GlobalConn, &mut ProdDeps, value == "true");
+        }
     }
     let _ = shell::refresh_tray_menu(&app);
     Ok(())

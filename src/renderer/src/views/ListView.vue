@@ -8,6 +8,7 @@ import { groupItems } from '../utils'
 import DetailText from '../components/DetailText.vue'
 import ScheduleEditor from '../components/ScheduleEditor.vue'
 import { useAddTodo } from '../composables/useAddTodo'
+import { activityEnabled } from '../composables/useActivityEnabled'
 
 const all = ref<Todo[]>([])
 const labels = ref<LabelCount[]>([])
@@ -278,10 +279,12 @@ async function toggleOffWork(): Promise<void> {
 
 onMounted(async () => {
   await refresh()
-  await loadOffWork()
-  const status = await window.api.tracker.getStatus()
-  trackingAvailable.value = status.available
-  trackingReason.value = status.reason
+  if (activityEnabled.value) {
+    await loadOffWork()
+    const status = await window.api.tracker.getStatus()
+    trackingAvailable.value = status.available
+    trackingReason.value = status.reason
+  }
   detachTodosChanged = window.api.todos.onChanged(() => void refresh())
   tickTimer = setInterval(() => {
     now.value = new Date()
@@ -300,6 +303,7 @@ onBeforeUnmount(() => {
       <h1>待办</h1>
       <div class="page-actions">
         <button
+          v-if="activityEnabled"
           class="offwork"
           :class="{ active: offWork }"
           :disabled="!trackingAvailable"

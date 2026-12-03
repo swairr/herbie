@@ -18,6 +18,9 @@ pub const KEY_SHORTCUT_ERROR: &str = "shortcutError";
 pub const KEY_MAIN_SHORTCUT_ERROR: &str = "mainShortcutError";
 /// 自启动键:不落 DB 表(注册表 HKCU Run 为唯一事实源),入库特判直读插件状态。
 pub const KEY_AUTOSTART: &str = "autostart";
+/// 活动记录功能开关("true" 默认 / "false" 关闭)。关闭后 tracker 不再写入片段,
+/// UI 隐藏「时间」页签与实际轨等入口。
+pub const KEY_ACTIVITY_ENABLED: &str = "activityEnabled";
 /// 更新子系统键(单源;`update.rs` 经 `use crate::settings::*` 引用,renderer 侧键名由
 /// `tests/fixtures/update-state.json` 的 `settingsKeys` 与 TS `UPDATE_SETTINGS_KEYS` 对拍)。
 pub const KEY_AUTO_UPDATE_CHECK: &str = "autoUpdateCheck";
@@ -33,6 +36,8 @@ pub const KEY_LAST_ERROR: &str = "lastUpdateError";
 fn default_for(key: &str) -> String {
     match key {
         KEY_AUTO_UPDATE_CHECK => "true".to_string(),
+        // 活动记录默认开启:旧数据无此键时保持既有行为。
+        KEY_ACTIVITY_ENABLED => "true".to_string(),
         // 证书校验默认开启(仅设为 "true" 才绕过),避免默认行为变不安全。
         KEY_UPDATE_SKIP_CERT_CHECK => "false".to_string(),
         "shortcut" => "Ctrl+Shift+Space".to_string(),
@@ -70,6 +75,11 @@ pub fn set(conn: &Connection, key: &str, value: &str) -> Result<(), rusqlite::Er
 /// `getSettingWithDefault(key)`:get ?? default。
 pub fn get_with_default(conn: &Connection, key: &str) -> String {
     get(conn, key).unwrap_or_else(|| default_for(key))
+}
+
+/// 活动记录是否启用:只有显式存 "false" 才算关闭,其余(缺省/异常值)按开启处理。
+pub fn activity_enabled(conn: &Connection) -> bool {
+    get_with_default(conn, KEY_ACTIVITY_ENABLED) != "false"
 }
 
 /// `getAllSettings()`:取全表 key/value,以 `Vec<(String,String)>` 返回。
@@ -129,6 +139,16 @@ mod tests {
         let conn = make();
         set(&conn, "shortcut", "Ctrl+K").unwrap();
         assert_eq!(get_with_default(&conn, "shortcut"), "Ctrl+K");
+    }
+
+    #[test]
+    fn activity_is_enabled_by_default_and_can_be_disabled() {
+        let conn = make();
+        assert!(activity_enabled(&conn));
+        set(&conn, KEY_ACTIVITY_ENABLED, "false").unwrap();
+        assert!(!activity_enabled(&conn));
+        set(&conn, KEY_ACTIVITY_ENABLED, "true").unwrap();
+        assert!(activity_enabled(&conn));
     }
 
     #[test]
