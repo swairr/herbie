@@ -14,7 +14,8 @@ import {
   timeToMinutes,
   weekDates,
   weekdayLabel,
-  SNAP_MINUTES
+  SNAP_MINUTES,
+  type MinuteRange
 } from '@shared/schedule'
 import { actualMsByTodo, aggregateDaySegments, placeJournals } from '@shared/timeline'
 import { groupItems } from '../utils'
@@ -63,6 +64,8 @@ const {
 const dragId = ref<string | null>(null)
 const dragDuration = ref(60)
 const timelineScrollEl = ref<HTMLElement | null>(null)
+const draftRange = ref<MinuteRange | null>(null)
+const draftBusy = ref(false)
 
 let tickTimer: ReturnType<typeof setInterval> | undefined
 let errorTimer: ReturnType<typeof setTimeout> | undefined
@@ -201,7 +204,6 @@ function selectDay(d: string): void {
   day.value = d
 }
 
-
 function onDayInput(e: Event): void {
   const v = (e.target as HTMLInputElement).value
   if (v) day.value = v
@@ -326,6 +328,41 @@ async function onReschedule(todo: Todo, startMin: number, endMin: number): Promi
   })
 }
 
+/** 时间轴空白处拖出一个时间段:先记为草稿范围,由计划轨里的输入框确认标题。 */
+function onSelectRange(startMin: number, endMin: number): void {
+  draftRange.value = { startMin, endMin }
+}
+
+function cancelDraft(): void {
+  draftRange.value = null
+}
+
+/** 创建 + 安排分两步走;安排失败时软删除刚建的待办,避免留下无日程的孤儿条目。 */
+async function createDraftTodo(title: string): Promise<void> {
+  const slot = draftRange.value
+  if (!slot || draftBusy.value) return
+  draftBusy.value = true
+  try {
+    const todo = await window.api.todos.create({ title, detail: '' })
+    try {
+      await window.api.todos.schedule(todo.id, {
+        plannedDate: day.value,
+        plannedStart: minutesToTime(slot.startMin),
+        plannedEnd: minutesToTime(slot.endMin)
+      })
+    } catch (e) {
+      await window.api.todos.softDelete(todo.id).catch(() => undefined)
+      throw e
+    }
+    draftRange.value = null
+    await refresh()
+  } catch (e) {
+    flashError(e)
+  } finally {
+    draftBusy.value = false
+  }
+}
+
 function onEditorUpdated(): void {
   void refresh()
 }
@@ -359,6 +396,7 @@ function scrollToCurrentTime(): void {
 }
 
 watch(day, async () => {
+  draftRange.value = null
   await refresh()
   await nextTick()
   scrollToCurrentTime()
@@ -446,7 +484,9 @@ onBeforeUnmount(() => {
     <div class="board">
       <section class="day-panel">
         <div v-if="narrow" class="segmented">
-          <button :class="{ active: narrowTrack === 'plan' }" @click="narrowTrack = 'plan'">计划</button>
+          <button :class="{ active: narrowTrack === 'plan' }" @click="narrowTrack = 'plan'">
+            计划
+          </button>
           <button
             v-if="activityEnabled"
             :class="{ active: narrowTrack === 'actual' }"
@@ -454,7 +494,9 @@ onBeforeUnmount(() => {
           >
             实际
           </button>
-          <button :class="{ active: narrowTrack === 'journal' }" @click="narrowTrack = 'journal'">日志</button>
+          <button :class="{ active: narrowTrack === 'journal' }" @click="narrowTrack = 'journal'">
+            日志
+          </button>
         </div>
 
         <div ref="timelineScrollEl" class="timeline-scroll">
@@ -472,10 +514,15 @@ onBeforeUnmount(() => {
                 :actual-ms="actualMs"
                 :range="range"
                 :now="now"
+                :draft="draftRange"
+                :draft-busy="draftBusy"
                 @open="openTodo"
                 @drag-start="onDragStart"
                 @drag-end="onDragEnd"
                 @reschedule="onReschedule"
+                @select-range="onSelectRange"
+                @create-draft="createDraftTodo"
+                @cancel-draft="cancelDraft"
               />
             </template>
             <template #actual>
@@ -537,7 +584,9 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="todos-panel panel">
-          <h2>待办 <span class="total">{{ allTodos.length }}</span></h2>
+          <h2>
+            待办 <span class="total">{{ allTodos.length }}</span>
+          </h2>
           <section class="add-todo" :class="{ shake: addShaking }">
             <input
               ref="addTitleInput"
@@ -565,7 +614,9 @@ onBeforeUnmount(() => {
                 @click.stop="toggleDone(t)"
               />
               <div class="todo-main">
-                <div class="todo-title" :class="{ strikethrough: !!t.completedAt }">{{ t.title }}</div>
+                <div class="todo-title" :class="{ strikethrough: !!t.completedAt }">
+                  {{ t.title }}
+                </div>
                 <div class="todo-meta">
                   <span
                     v-if="t.plannedDate"
@@ -618,7 +669,6 @@ onBeforeUnmount(() => {
     />
   </div>
 </template>
-
 
 <style scoped>
 .error-toast {

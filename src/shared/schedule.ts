@@ -60,6 +60,28 @@ export function snapMinutes(min: number, step = SNAP_MINUTES): number {
   return Math.max(0, Math.min(24 * 60, snapped))
 }
 
+/**
+ * 时间轴拖选:把拖动起点/终点的分钟位置吸附成有序区间;不足一个吸附步长返回 null。
+ * 末端最多到 23:59(待办时刻字段不接受 24:00),起点在末端附近时向前收一档。
+ */
+export function dragSelection(
+  anchorMinutes: number,
+  pointerMinutes: number,
+  step = SNAP_MINUTES
+): MinuteRange | null {
+  if (!Number.isFinite(anchorMinutes) || !Number.isFinite(pointerMinutes) || step <= 0) {
+    return null
+  }
+  const lo = snapMinutes(Math.min(anchorMinutes, pointerMinutes), step)
+  const hi = snapMinutes(Math.max(anchorMinutes, pointerMinutes), step)
+  if (hi - lo < step) return null
+  const latestEnd = 24 * 60 - 1
+  const startMin = Math.min(lo, 24 * 60 - step)
+  const endMin = Math.min(Math.max(hi, startMin + step), latestEnd)
+  if (endMin <= startMin) return null
+  return { startMin, endMin }
+}
+
 /** 计划时段是否已超期:未完成 + 有时间段看结束时刻,仅日期看自然日是否已过。 */
 export function isSlotOverdue(
   todo: Pick<Todo, 'completedAt' | 'deletedAt' | 'plannedDate' | 'plannedStart' | 'plannedEnd'>,
@@ -164,7 +186,9 @@ export interface MinuteRange {
  * 通用重叠布局:按开始时间排序,重叠簇内贪心分配列,同一簇内所有块共享列数,
  * 保证左右分栏互不遮挡。计划块与活动聚合块共用这一规则。
  */
-export function layoutRanges<T extends MinuteRange>(items: T[]): (T & { lane: number; lanes: number })[] {
+export function layoutRanges<T extends MinuteRange>(
+  items: T[]
+): (T & { lane: number; lanes: number })[] {
   const sorted = [...items].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin)
   const out: (T & { lane: number; lanes: number })[] = []
   let cluster: T[] = []

@@ -13,6 +13,7 @@ import {
   layoutDay,
   gridRange,
   expandGridRange,
+  dragSelection,
   DEFAULT_GRID_START_MIN,
   DEFAULT_GRID_END_MIN
 } from '@shared/schedule'
@@ -72,12 +73,18 @@ describe('plan time helpers', () => {
 
 describe('isSlotOverdue', () => {
   it('is overdue when a timed slot ended before now', () => {
-    expect(isSlotOverdue(todo({ plannedDate: TODAY, plannedStart: '09:00', plannedEnd: '10:00' }), NOW)).toBe(true)
+    expect(
+      isSlotOverdue(todo({ plannedDate: TODAY, plannedStart: '09:00', plannedEnd: '10:00' }), NOW)
+    ).toBe(true)
   })
 
   it('is not overdue while the slot is still running or later today', () => {
-    expect(isSlotOverdue(todo({ plannedDate: TODAY, plannedStart: '11:00', plannedEnd: '13:00' }), NOW)).toBe(false)
-    expect(isSlotOverdue(todo({ plannedDate: TODAY, plannedStart: '13:00', plannedEnd: '14:00' }), NOW)).toBe(false)
+    expect(
+      isSlotOverdue(todo({ plannedDate: TODAY, plannedStart: '11:00', plannedEnd: '13:00' }), NOW)
+    ).toBe(false)
+    expect(
+      isSlotOverdue(todo({ plannedDate: TODAY, plannedStart: '13:00', plannedEnd: '14:00' }), NOW)
+    ).toBe(false)
   })
 
   it('date-only slots are overdue only after the day ends', () => {
@@ -92,7 +99,9 @@ describe('isSlotOverdue', () => {
       plannedStart: '09:00',
       plannedEnd: '10:00'
     }
-    expect(isSlotOverdue(todo({ ...late, completedAt: '2026-11-01T10:00:00.000Z' }), NOW)).toBe(false)
+    expect(isSlotOverdue(todo({ ...late, completedAt: '2026-11-01T10:00:00.000Z' }), NOW)).toBe(
+      false
+    )
     expect(isSlotOverdue(todo({ ...late, deletedAt: '2026-11-01T10:00:00.000Z' }), NOW)).toBe(false)
   })
 
@@ -140,7 +149,10 @@ describe('local day helpers', () => {
     expect(formatPlanLabel(todo(), TODAY)).toBe('')
     expect(formatPlanLabel(todo({ plannedDate: TODAY }), TODAY)).toBe('今天')
     expect(
-      formatPlanLabel(todo({ plannedDate: TODAY, plannedStart: '09:00', plannedEnd: '10:30' }), TODAY)
+      formatPlanLabel(
+        todo({ plannedDate: TODAY, plannedStart: '09:00', plannedEnd: '10:30' }),
+        TODAY
+      )
     ).toBe('今天 09:00–10:30')
   })
 })
@@ -166,6 +178,29 @@ describe('layoutDay', () => {
       todo({ id: 'bad', plannedStart: '10:00', plannedEnd: '09:00' })
     ])
     expect(out).toEqual([])
+  })
+})
+
+describe('dragSelection', () => {
+  it('snaps both ends and keeps an ordered range in either drag direction', () => {
+    expect(dragSelection(542, 603)).toEqual({ startMin: 540, endMin: 600 })
+    expect(dragSelection(603, 542)).toEqual({ startMin: 540, endMin: 600 })
+  })
+
+  it('ignores a drag shorter than one snap step', () => {
+    expect(dragSelection(542, 545)).toBeNull()
+    expect(dragSelection(542, 542)).toBeNull()
+  })
+
+  it('caps the end at 23:59 and keeps the start inside the day', () => {
+    expect(dragSelection(23 * 60, 24 * 60)).toEqual({ startMin: 23 * 60, endMin: 1439 })
+    expect(dragSelection(23 * 60 + 50, 24 * 60)).toEqual({ startMin: 1425, endMin: 1439 })
+    expect(dragSelection(0, 30)).toEqual({ startMin: 0, endMin: 30 })
+  })
+
+  it('rejects non-finite input', () => {
+    expect(dragSelection(Number.NaN, 600)).toBeNull()
+    expect(dragSelection(540, Number.POSITIVE_INFINITY)).toBeNull()
   })
 })
 

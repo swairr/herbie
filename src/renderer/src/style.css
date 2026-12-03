@@ -36,6 +36,16 @@ body,
   color: var(--text);
   font-family: -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
   font-size: 14px;
+  /* 桌面应用语义:普通界面文字不可拖选(像原生程序),只有输入控件允许选择/编辑。 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 button {
