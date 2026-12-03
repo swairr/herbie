@@ -19,8 +19,6 @@ const editing = ref<Record<string, { title: string; detail: string }>>({})
 const exporting = ref(false)
 const lastExport = ref<string | null>(null)
 const offWork = ref(false)
-const trackingAvailable = ref(true)
-const trackingReason = ref<string | null>(null)
 const scheduleTarget = ref<Todo | null>(null)
 const now = ref(new Date())
 const today = computed(() => localDateString(now.value.toISOString()))
@@ -262,14 +260,11 @@ async function loadOffWork(): Promise<void> {
   offWork.value = state.offWork
 }
 
-// 追踪能力(ADR 0004):不可用时「下班」入口禁用置灰,原因走 title(按钮无其他提示位)。
-const offWorkButtonText = computed(() =>
-  !trackingAvailable.value ? '不可用' : offWork.value ? '下班中' : '上班中'
+// 活动记录关闭时入口整体隐藏;开启时平台必然支持追踪。
+const offWorkButtonText = computed(() => (offWork.value ? '下班中' : '上班中'))
+const offWorkTitle = computed(() =>
+  offWork.value ? '点击恢复记录' : '点击进入下班（停止记录）'
 )
-const offWorkTitle = computed(() => {
-  if (!trackingAvailable.value) return trackingReason.value ?? '活动记录不可用'
-  return offWork.value ? '点击恢复记录' : '点击进入下班（停止记录）'
-})
 
 async function toggleOffWork(): Promise<void> {
   const state = await window.api.tracker.setOffWork(!offWork.value)
@@ -281,9 +276,6 @@ onMounted(async () => {
   await refresh()
   if (activityEnabled.value) {
     await loadOffWork()
-    const status = await window.api.tracker.getStatus()
-    trackingAvailable.value = status.available
-    trackingReason.value = status.reason
   }
   detachTodosChanged = window.api.todos.onChanged(() => void refresh())
   tickTimer = setInterval(() => {
@@ -306,7 +298,6 @@ onBeforeUnmount(() => {
           v-if="activityEnabled"
           class="offwork"
           :class="{ active: offWork }"
-          :disabled="!trackingAvailable"
           :title="offWorkTitle"
           @click="toggleOffWork"
         >

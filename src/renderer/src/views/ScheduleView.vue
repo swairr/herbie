@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { JournalEntry, Segment, Todo, TrackingStatus } from '@shared/types'
+import type { JournalEntry, Segment, Todo } from '@shared/types'
 import { localDateString } from '@shared/time'
 import {
   addLocalDays,
@@ -39,7 +39,6 @@ const weekTodos = ref<Todo[]>([])
 const allTodos = ref<Todo[]>([])
 const segments = ref<Segment[]>([])
 const journals = ref<JournalEntry[]>([])
-const tracking = ref<TrackingStatus | null>(null)
 
 const editingTodo = ref<Todo | null>(null)
 const editingSegment = ref<Segment | null>(null)
@@ -126,7 +125,6 @@ const actualEmptyHint = computed(() => {
   if (actualBlocks.value.length > 0 && visibleActualBlocks.value.length === 0) {
     return '已隐藏空闲片段'
   }
-  if (tracking.value && !tracking.value.available) return '活动记录不可用（当前平台不支持）'
   return '当日暂无活动片段'
 })
 
@@ -384,12 +382,6 @@ onMounted(async () => {
   offTodos = window.api.todos.onChanged(() => {
     void refresh()
   })
-  if (activityEnabled.value) {
-    void window.api.tracker
-      .getStatus()
-      .then((s) => (tracking.value = s))
-      .catch(() => {})
-  }
   await refresh()
   await nextTick()
   scrollToCurrentTime()

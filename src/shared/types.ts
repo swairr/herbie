@@ -48,7 +48,7 @@ export interface Settings {
   shortcutError?: string | null
   mainShortcutError?: string | null
   autostart: string
-  /** 活动记录功能开关（"true"/"false"）；关闭后隐藏「时间」页签与实际轨等入口，并停止采集。 */
+  /** 活动记录功能开关（"true"/"false"）；平台不支持时后端恒返回 false 且禁止启用。 */
   activityEnabled: string
   autoUpdateCheck: string
   // 更新时绕过证书校验("true" 绕过,默认校验);与 Rust `settings::KEY_UPDATE_SKIP_CERT_CHECK` 对齐。

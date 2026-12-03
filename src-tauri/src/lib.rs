@@ -45,6 +45,12 @@ static POLL_STOP: AtomicBool = AtomicBool::new(false);
 static POLL_THREAD: Mutex<Option<thread::JoinHandle<()>>> = Mutex::new(None);
 static FOREGROUND_HOOK: Mutex<Option<GatedNotifier<ForegroundHook>>> = Mutex::new(None);
 
+/// 活动记录的实际启用态:平台支持追踪 且 用户未在设置中关闭。
+/// 不支持的平台(如 Linux)恒为 false —— 默认关闭且禁止启用。
+pub fn activity_recording_enabled(conn: &rusqlite::Connection) -> bool {
+    platform::tracking_unavailable_reason().is_none() && settings::activity_enabled(conn)
+}
+
 /// 生产接线(平台具备追踪能力时,本机运行即真实前台钩子/空闲/电源):
 /// 1) 前台钩子:`gate_notifier` 把 off-work 期间的每条事件先提升为返岗信号,
 ///    `start_tracking` 再写段开关;handle 存起来供 stop 拆除。
@@ -53,26 +59,28 @@ static FOREGROUND_HOOK: Mutex<Option<GatedNotifier<ForegroundHook>>> = Mutex::ne
 /// 锁顺序全程「先 tracker 后 db」:钩子/轮询回调内先锁 tracker state,再经 ConnAccess
 /// 锁 DB;此处不引入与 tracker 反向的锁序。
 ///
-/// 平台守卫:Linux 追踪整体未实现(ADR 0004),直接返回 —— 不置启动标志、不接线任何
-/// 原生能力;UI 以 Tracking Unavailable 显式呈现,`stop_tracking_system` 亦为 no-op。
+/// 平台守卫:Linux 追踪整体未实现(ADR 0004/0008),活动记录恒为关闭;设置 enabled 后
+/// 直接返回 —— 不置启动标志、不接线任何原生能力,`stop_tracking_system` 亦为 no-op。
 pub fn start_tracking_system(_app: &tauri::AppHandle) {
+    let t = TRACKER.get().expect("tracker");
+    // 活动记录为可选功能:启动即按有效开关决定是否采集;关闭时顺手关掉残留开放段。
+    // 平台不支持时 activity_recording_enabled 恒 false,因此不会进入采集接线。
+    let activity_enabled = {
+        let g = db::get();
+        g.as_ref()
+            .map(activity_recording_enabled)
+            .unwrap_or(false)
+    };
+    t.set_enabled(&GlobalConn, &mut ProdDeps, activity_enabled);
+
     if platform::tracking_unavailable_reason().is_some() {
         return;
     }
     if TRACKING_STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let t = TRACKER.get().expect("tracker");
     // 对齐 TS `start(deps)`:置 started 标志(当前仅供状态确认,轮询/电源不依赖)。
     t.start(&mut ProdDeps);
-    // 活动记录为可选功能:启动即按设置决定是否采集;关闭时顺手关掉残留开放段。
-    let activity_enabled = {
-        let g = db::get();
-        g.as_ref()
-            .map(|c| settings::activity_enabled(c))
-            .unwrap_or(true)
-    };
-    t.set_enabled(&GlobalConn, &mut ProdDeps, activity_enabled);
 
     let hook = ForegroundHook::new();
     let gated = t.gate_notifier(hook);
@@ -130,6 +138,17 @@ fn settings_get(app: tauri::AppHandle, key: String) -> Result<Option<String>, St
     }
     let g = db::get();
     let conn = g.as_ref().ok_or("DB not initialized")?;
+    // activityEnabled 返回平台闸门后的有效值:不支持的平台恒为 "false"。
+    if key == settings::KEY_ACTIVITY_ENABLED {
+        return Ok(Some(
+            if activity_recording_enabled(conn) {
+                "true"
+            } else {
+                "false"
+            }
+            .to_string(),
+        ));
+    }
     Ok(settings::get(conn, &key))
 }
 
@@ -139,6 +158,13 @@ fn settings_set(app: tauri::AppHandle, key: String, value: String) -> Result<(),
     // 用户可经任务管理器/注册表改状态,入 DB 会形成双源漂移);失败原样返回供 UI 回滚。
     if key == settings::KEY_AUTOSTART {
         return shell::set_autostart(&app, value == "true");
+    }
+    // 活动记录在平台不支持时禁止启用(默认关闭);前端开关同时禁用,此处为后端兜底。
+    if key == settings::KEY_ACTIVITY_ENABLED
+        && value == "true"
+        && platform::tracking_unavailable_reason().is_some()
+    {
+        return Err("当前平台不支持活动记录".into());
     }
     {
         let g = db::get();
@@ -155,10 +181,16 @@ fn settings_set(app: tauri::AppHandle, key: String, value: String) -> Result<(),
     if key == settings::KEY_MAIN_SHORTCUT {
         shell::reregister_main_shortcut(&app);
     }
-    // 活动记录开关立即生效:关闭即关开放段并停止采集,重新开启则恢复(托盘 label 随之刷新)。
+    // 活动记录开关立即生效:按平台闸门后的有效值关开放段/恢复采集。
     if key == settings::KEY_ACTIVITY_ENABLED {
+        let enabled = {
+            let g = db::get();
+            g.as_ref()
+                .map(activity_recording_enabled)
+                .unwrap_or(false)
+        };
         if let Some(t) = TRACKER.get() {
-            t.set_enabled(&GlobalConn, &mut ProdDeps, value == "true");
+            t.set_enabled(&GlobalConn, &mut ProdDeps, enabled);
         }
     }
     let _ = shell::refresh_tray_menu(&app);
@@ -170,6 +202,12 @@ fn settings_get_all(app: tauri::AppHandle) -> Result<Vec<(String, String)>, Stri
     let g = db::get();
     let conn = g.as_ref().ok_or("DB not initialized")?;
     let mut out = settings::get_all(conn);
+    // activityEnabled 对外始终暴露有效值(平台不支持时为 false),避免 renderer 读到 DB 旧值。
+    out.retain(|(k, _)| k != settings::KEY_ACTIVITY_ENABLED);
+    out.push((
+        settings::KEY_ACTIVITY_ENABLED.to_string(),
+        if activity_recording_enabled(conn) { "true" } else { "false" }.to_string(),
+    ));
     // 追加 autostart 实际状态;读取失败按 false(自启动开启失败仅影响 UI 勾选,不得让整表读取失败)。
     out.push((
         settings::KEY_AUTOSTART.to_string(),

@@ -48,8 +48,9 @@
   空闲检测 `idle.rs`（`GetLastInputInfo`）;电源事件 `power.rs`（隐藏窗口 `WM_POWERBROADCAST`
   睡眠/唤醒 + `WTSRegisterSessionNotification` 锁屏/解锁）。这是电源事件的唯一实现。
 - **Linux**（`src-tauri/src/linux/`）:追踪三件套整体未实现,`tracking_unavailable_reason()`
-  返回原因,`start_tracking_system` 由守卫直接 no-op;UI 显式呈现 Tracking Unavailable
-  （见 `docs/adr/0004-linux-tracking-unavailable.md`）。自动更新仅检查、不支持自替换。
+  返回原因,`start_tracking_system` 由守卫直接 no-op;活动记录在 Linux 上默认关闭且禁止启用,
+  UI 隐藏相关入口（见 `docs/adr/0008-activity-recording-optional.md`）。自动更新仅检查、
+  不支持自替换。
 - Tracker 状态机在 `src-tauri/src/tracker.rs`（空闲轮询 + 下班,依赖注入以保持可单元
   测试）;前台事件与电源事件经通知器喂给 Tracker。聚合在 `src/shared/segments-agg.ts`
   为纯函数;跨天切分在 `src/shared/time.ts` 为纯函数（`splitAtMidnight`,与 Rust 对拍）。
@@ -64,9 +65,10 @@
 - **驻留托盘**:应用在最后一个窗口被关闭时停留在托盘中（隐藏主窗口而非退出）。退出只
   通过托盘的 退出 项发生（`before-quit` 等价流程:拆除追踪 + 关闭 DB）。
 - **仅手动导出**:导出手动触发;不要在启动时自动导出。
-- **Linux 追踪不可用**:Linux 上不接线任何追踪原生能力（无活动片段产生）,以主窗口横幅 /
-  托盘 tooltip / 设置页显式提示（ADR 0004）;「下班」入口与托盘菜单项禁用置灰。不要在
-  Linux 上“顺便”实现部分追踪（前台 / 空闲 / 电源任一）——整体推迟是有意决策。
+- **Linux 追踪不可用**:Linux 上不接线任何追踪原生能力（无活动片段产生）,活动记录默认
+  关闭且禁止启用,UI 隐藏「时间」页签 / 日程实际轨 / 下班入口,设置页开关禁用并说明
+  （ADR 0008）。不要在 Linux 上“顺便”实现部分追踪（前台 / 空闲 / 电源任一）——整体推迟是
+  有意决策。
 
 ## Agent skills
 

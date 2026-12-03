@@ -46,8 +46,13 @@ static CURRENT_MAIN_SHORTCUT: Mutex<Option<String>> = Mutex::new(None);
 /// 避免在菜单事件回调内重建菜单 —— Tauri 已知 panic 模式)。
 static TRAY: Mutex<Option<TrayIcon>> = Mutex::new(None);
 
-/// 托盘「下班 / 恢复记录」菜单项引用:`refresh_tray_menu` 只 `set_text` 换 label。
+/// 托盘「下班 / 恢复记录」菜单项引用:活动记录开启时由 `refresh_tray_menu` 原地换 label,
+/// 关闭时置 None(菜单项一并移除)。
 static TRAY_TOGGLE_ITEM: Mutex<Option<MenuItem<tauri::Wry>>> = Mutex::new(None);
+
+/// 当前托盘菜单是否包含活动记录「下班」项。活动记录关闭时真正移除该项(而非保留一个
+/// 永久禁用的提示),重新开启时再重建菜单加回。
+static TRAY_SHOWS_ACTIVITY: Mutex<Option<bool>> = Mutex::new(None);
 
 /// 托盘「检查更新 / 更新到 nightly-…」菜单项引用:更新子系统状态变更时仅
 /// `set_text` / `set_enabled` 原地更新(对齐 `TRAY_TOGGLE_ITEM` 模式)。
@@ -67,16 +72,10 @@ static QUICK_ADD_SHOW_PENDING: AtomicBool = AtomicBool::new(false);
 // 纯函数(供托盘 label 与快捷键错误消息复用,可单测)
 // ---------------------------------------------------------------------------
 
-/// 托盘「下班 / 恢复记录」菜单 label:活动记录关闭时以 label 表达关闭态;
-/// 追踪不可用时以 label 本身表达(菜单项无 tooltip);否则依 off-work 状态切换。
-pub fn off_work_label(
-    off_work: bool,
-    tracking_unavailable: bool,
-    activity_enabled: bool,
-) -> &'static str {
-    if !activity_enabled {
-        "活动记录已关闭"
-    } else if tracking_unavailable {
+/// 托盘「下班 / 恢复记录」菜单 label:追踪不可用时以 label 本身表达(菜单项无 tooltip),
+/// 否则依 off-work 状态切换。
+pub fn off_work_label(off_work: bool, tracking_unavailable: bool) -> &'static str {
+    if tracking_unavailable {
         "活动记录不可用"
     } else if off_work {
         "恢复记录"
@@ -85,18 +84,14 @@ pub fn off_work_label(
     }
 }
 
-/// 托盘「下班 / 恢复记录」是否可点:活动记录关闭或追踪不可用时禁用置灰(ADR 0004)。
-pub fn off_work_item_enabled(tracking_unavailable: bool, activity_enabled: bool) -> bool {
-    activity_enabled && !tracking_unavailable
+/// 托盘「下班 / 恢复记录」是否可点:追踪不可用时禁用置灰(ADR 0004)。
+pub fn off_work_item_enabled(tracking_unavailable: bool) -> bool {
+    !tracking_unavailable
 }
 
-/// 托盘 tooltip:追踪不可用时附加常驻说明(窗口关闭后仍可见的提示位)。
-pub fn tray_tooltip(tracking_unavailable: bool) -> &'static str {
-    if tracking_unavailable {
-        "Herbie — 活动记录不可用"
-    } else {
-        "Herbie"
-    }
+/// 托盘 tooltip:活动记录在平台不支持/用户关闭时直接隐藏入口，不再附加常驻提示。
+pub fn tray_tooltip() -> &'static str {
+    "Herbie"
 }
 
 /// 快捷键注册失败的提示文案(对齐 Electron `shortcut.ts` 的消息)。
@@ -263,7 +258,7 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .expect("bundle icon not embedded");
     let tray = TrayIconBuilder::new()
         .icon(icon)
-        .tooltip(tray_tooltip(crate::platform::tracking_unavailable_reason().is_some()))
+        .tooltip(tray_tooltip())
         // 左键显示主窗口(对齐 Electron `tray.on('click')`),右键弹菜单。
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -309,29 +304,36 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     refresh_tray_menu(app)
 }
 
-/// 刷新托盘「下班 / 恢复记录」label 与可用态:已建菜单则 `set_text` / `set_enabled` 原地
-/// 更新(避免菜单事件回调内重建菜单的已知 panic 模式);尚未建菜单时兜底重建。
+/// 刷新托盘菜单:活动记录开启时保留「下班」切换项并只 `set_text` / `set_enabled` 原地
+/// 更新;关闭时重建菜单移除该项(避免留下永久禁用的提示)。菜单尚未建立时兜底重建。
 pub fn refresh_tray_menu(app: &AppHandle) -> tauri::Result<()> {
     let off_work = TRACKER.get().map(|t| t.get_off_work()).unwrap_or(false);
     let unavailable = crate::platform::tracking_unavailable_reason().is_some();
-    // 以 DB 设置为准(启动时 tracker 可能因平台守卫未同步启用态)。
+    // 以平台闸门后的有效值为准:不支持的平台恒为 false,活动记录入口整体隐藏。
     let activity_enabled = {
         let g = crate::db::get();
-        g.as_ref().map(|c| settings::activity_enabled(c)).unwrap_or(true)
+        g.as_ref()
+            .map(crate::activity_recording_enabled)
+            .unwrap_or(false)
     };
-    if let Some(item) = TRAY_TOGGLE_ITEM.lock().expect("tray toggle mutex poisoned").as_ref() {
-        item.set_text(off_work_label(off_work, unavailable, activity_enabled))?;
-        return item.set_enabled(off_work_item_enabled(unavailable, activity_enabled));
+    let rebuild = *TRAY_SHOWS_ACTIVITY
+        .lock()
+        .expect("tray activity mutex poisoned")
+        != Some(activity_enabled);
+    if !rebuild {
+        if !activity_enabled {
+            return Ok(());
+        }
+        if let Some(item) = TRAY_TOGGLE_ITEM
+            .lock()
+            .expect("tray toggle mutex poisoned")
+            .as_ref()
+        {
+            item.set_text(off_work_label(off_work, unavailable))?;
+            return item.set_enabled(off_work_item_enabled(unavailable));
+        }
     }
-    // 全功能托盘(切片6):[下班切换] --- [更新项] [显示主窗口] [退出]。
     let update_state = crate::update::get_state();
-    let toggle = MenuItem::with_id(
-        app,
-        TRAY_TOGGLE_ID,
-        off_work_label(off_work, unavailable, activity_enabled),
-        off_work_item_enabled(unavailable, activity_enabled),
-        None::<&str>,
-    )?;
     let update = MenuItem::with_id(
         app,
         TRAY_UPDATE_ID,
@@ -341,13 +343,36 @@ pub fn refresh_tray_menu(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let show = MenuItem::with_id(app, TRAY_SHOW_ID, "显示主窗口", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, TRAY_QUIT_ID, "退出", true, None::<&str>)?;
-    let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&toggle, &separator, &update, &show, &quit])?;
-    *TRAY_TOGGLE_ITEM.lock().expect("tray toggle mutex poisoned") = Some(toggle);
-    *TRAY_UPDATE_ITEM.lock().expect("tray update mutex poisoned") = Some(update);
+    let menu = if activity_enabled {
+        // [下班切换] --- [更新项] [显示主窗口] [退出]
+        let toggle = MenuItem::with_id(
+            app,
+            TRAY_TOGGLE_ID,
+            off_work_label(off_work, unavailable),
+            off_work_item_enabled(unavailable),
+            None::<&str>,
+        )?;
+        let separator = PredefinedMenuItem::separator(app)?;
+        let menu = Menu::with_items(app, &[&toggle, &separator, &update, &show, &quit])?;
+        *TRAY_TOGGLE_ITEM
+            .lock()
+            .expect("tray toggle mutex poisoned") = Some(toggle);
+        menu
+    } else {
+        *TRAY_TOGGLE_ITEM
+            .lock()
+            .expect("tray toggle mutex poisoned") = None;
+        Menu::with_items(app, &[&update, &show, &quit])?
+    };
+    *TRAY_UPDATE_ITEM
+        .lock()
+        .expect("tray update mutex poisoned") = Some(update);
     if let Some(tray) = TRAY.lock().expect("tray mutex poisoned").as_ref() {
         tray.set_menu(Some(menu))?;
     }
+    *TRAY_SHOWS_ACTIVITY
+        .lock()
+        .expect("tray activity mutex poisoned") = Some(activity_enabled);
     Ok(())
 }
 
@@ -492,26 +517,18 @@ mod tests {
 
     #[test]
     fn off_work_label_toggles_with_state() {
-        assert_eq!(off_work_label(false, false, true), "下班 / 停止记录");
-        assert_eq!(off_work_label(true, false, true), "恢复记录");
+        assert_eq!(off_work_label(false, false), "下班 / 停止记录");
+        assert_eq!(off_work_label(true, false), "恢复记录");
     }
 
     #[test]
     fn off_work_entry_disabled_when_tracking_unavailable() {
         // 不可用态盖过 off-work 状态:label 与可点性都表达"不可用"。
-        assert_eq!(off_work_label(false, true, true), "活动记录不可用");
-        assert_eq!(off_work_label(true, true, true), "活动记录不可用");
-        assert!(!off_work_item_enabled(true, true));
-        assert!(off_work_item_enabled(false, true));
-        assert_eq!(tray_tooltip(true), "Herbie — 活动记录不可用");
-        assert_eq!(tray_tooltip(false), "Herbie");
-    }
-
-    #[test]
-    fn off_work_entry_disabled_when_activity_feature_off() {
-        assert_eq!(off_work_label(false, false, false), "活动记录已关闭");
-        assert_eq!(off_work_label(true, false, false), "活动记录已关闭");
-        assert!(!off_work_item_enabled(false, false));
+        assert_eq!(off_work_label(false, true), "活动记录不可用");
+        assert_eq!(off_work_label(true, true), "活动记录不可用");
+        assert!(!off_work_item_enabled(true));
+        assert!(off_work_item_enabled(false));
+        assert_eq!(tray_tooltip(), "Herbie");
     }
 
     #[test]

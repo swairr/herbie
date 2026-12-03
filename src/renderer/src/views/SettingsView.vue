@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { TrackingStatus, UpdateState, UpdateVersion } from '@shared/types'
 import { UPDATE_SETTINGS_KEYS } from '@shared/types'
 import { captureAccelerator } from '../utils'
@@ -28,8 +28,9 @@ const updateSkipCertError = ref<string | null>(null)
 const activityError = ref<string | null>(null)
 const updateState = ref<UpdateState>({ kind: 'idle' })
 const updateVersion = ref<UpdateVersion>({ sha: null, devBuild: true, lastCheck: null })
-// 追踪能力状态(Tracking Unavailable 的设置页状态行,ADR 0004)。
+// 平台是否支持活动记录(不支持时开关固定为关闭且禁用,ADR 0008)。
 const tracking = ref<TrackingStatus | null>(null)
+const activitySupported = computed(() => tracking.value?.available !== false)
 // 检查/更新触发层的同步错误(如「正在下载更新」守卫)与上一次失败的持久化记录。
 const applyError = ref<string | null>(null)
 const lastUpdateError = ref<string | null>(null)
@@ -253,19 +254,20 @@ onBeforeUnmount(() => {
       <h2 class="section-title">活动记录</h2>
       <label class="field wide">
         <div class="check-row">
-          <input type="checkbox" v-model="activityEnabled" @change="onToggleActivity" />
+          <input
+            type="checkbox"
+            v-model="activityEnabled"
+            :disabled="!activitySupported"
+            @change="onToggleActivity"
+          />
           <span>启用活动记录</span>
         </div>
-        <em class="hint">
+        <em v-if="!activitySupported" class="hint">当前平台不支持活动记录，已固定关闭</em>
+        <em v-else class="hint">
           关闭后停止采集前台 / 空闲片段，并隐藏「时间」页签、日程实际轨与「下班」入口；历史记录仍保留
         </em>
       </label>
       <p v-if="activityError" class="error">{{ activityError }}</p>
-      <div v-if="activityEnabled" class="field wide">
-        <span>状态</span>
-        <span>{{ tracking?.available ? '正常记录' : '不可用' }}</span>
-        <em v-if="tracking && !tracking.available" class="hint">{{ tracking.reason }}</em>
-      </div>
 
       <h2 class="section-title">更新</h2>
       <label class="field">

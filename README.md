@@ -55,7 +55,7 @@ tar xzf Herbie-linux-x64.tar.gz
 
 ## 时间记录
 
-> Windows 实现；Linux 下追踪整体不可用（界面显式提示，见 `docs/adr/0004-linux-tracking-unavailable.md`）
+> Windows 实现；Linux 下活动记录默认关闭且禁止启用（见 `docs/adr/0008-activity-recording-optional.md`）
 
 - [x] 自动采集前台程序/窗口（`SetWinEventHook`），记录活动片段
 - [x] 空闲检测（`GetLastInputInfo`）与睡眠/唤醒/锁屏事件，空闲记为 Idle 片段

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import type { TrackingStatus } from '@shared/types'
 import ListView from './views/ListView.vue'
 import ScheduleView from './views/ScheduleView.vue'
 import TimeView from './views/TimeView.vue'
@@ -11,8 +10,6 @@ import { activityEnabled, loadActivityEnabled } from './composables/useActivityE
 
 const route = ref(getRoute())
 const viewSlot = ref<HTMLElement | null>(null)
-// Tracking Unavailable 状态(ADR 0004):不可用期间顶部横幅常驻不可关(Q17 决策)。
-const tracking = ref<TrackingStatus | null>(null)
 
 function getRoute(): string {
   const h = location.hash.replace(/^#\/?/, '')
@@ -38,8 +35,6 @@ onMounted(() => {
   void loadActivityEnabled()
   // 启动 URL 可能停在已关闭的「时间」页(刷新/历史 hash),首次挂载也退回日程。
   if (!activityEnabled.value && route.value === 'time') goTo('schedule')
-  // 不可用与否在进程生命周期内是常驻事实,启动拉一次即可(动态探测留待未来实现追踪时)。
-  window.api.tracker.getStatus().then((s) => (tracking.value = s))
 })
 
 // 关闭活动记录时,若正停在「时间」页(如旧链接/刷新前留在该页)则退回日程。
@@ -75,12 +70,6 @@ function goTo(r: string): void {
   <component v-if="route === 'quickadd'" :is="view" />
   <template v-else>
     <div class="app-shell">
-      <div
-        v-if="activityEnabled && tracking && !tracking.available"
-        class="tracking-banner"
-      >
-        活动记录不可用：{{ tracking.reason }}
-      </div>
       <div v-if="showTabs" class="tabs-bar">
         <nav class="tabs">
           <div class="tab-list">
@@ -116,14 +105,6 @@ function goTo(r: string): void {
   flex: 1;
   min-height: 0;
   overflow: auto;
-}
-.tracking-banner {
-  background: var(--panel-2);
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 12px;
-  padding: 6px 12px;
-  text-align: center;
 }
 .tabs-bar {
   position: sticky;
