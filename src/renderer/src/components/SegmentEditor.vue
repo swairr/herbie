@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import ModalShell from './ModalShell.vue'
 import type { Segment, Todo } from '@shared/types'
 
 // 抽出「编辑片段」弹层:旧「时间」页与日程时间线的实际轨共用。
@@ -74,67 +75,40 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <div class="overlay" @click.self="emit('close')">
-    <div class="modal">
-      <h3>编辑片段</h3>
-      <label class="field">
-        <span>备注</span>
-        <textarea
-          v-model="note"
-          spellcheck="false"
-          rows="3"
-          placeholder="为这段时间加一句说明"
-        ></textarea>
-      </label>
-      <label class="field">
-        <span>关联 Todo</span>
-        <input
-          v-model="query"
-          spellcheck="false"
-          placeholder="搜索 Todo…"
-          @input="onQueryInput"
-          @focus="menuOpen = true"
-          @blur="onQueryBlur"
-        />
-        <div v-if="menuOpen" class="todo-menu">
-          <button v-for="t in options" :key="t.id" @click="pick(t)">{{ t.title }}</button>
-          <button class="ghost clear" @click="clear">取消关联</button>
-        </div>
-      </label>
-      <p v-if="error" class="error">{{ error }}</p>
-      <div class="modal-actions">
-        <button class="ghost" :disabled="busy" @click="emit('close')">取消</button>
-        <button class="primary" :disabled="busy" @click="save">保存</button>
+  <ModalShell title="编辑片段" width="420px" @close="emit('close')">
+    <label class="field">
+      <span>备注</span>
+      <textarea
+        v-model="note"
+        spellcheck="false"
+        rows="3"
+        placeholder="为这段时间加一句说明"
+      ></textarea>
+    </label>
+    <label class="field">
+      <span>关联 Todo</span>
+      <input
+        v-model="query"
+        spellcheck="false"
+        placeholder="搜索 Todo…"
+        @input="onQueryInput"
+        @focus="menuOpen = true"
+        @blur="onQueryBlur"
+      />
+      <div v-if="menuOpen" class="todo-menu">
+        <button v-for="t in options" :key="t.id" @click="pick(t)">{{ t.title }}</button>
+        <button class="ghost clear" @click="clear">取消关联</button>
       </div>
+    </label>
+    <p v-if="error" class="error">{{ error }}</p>
+    <div class="modal-actions">
+      <button class="ghost" :disabled="busy" @click="emit('close')">取消</button>
+      <button class="primary" :disabled="busy" @click="save">保存</button>
     </div>
-  </div>
+  </ModalShell>
 </template>
 
 <style scoped>
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-}
-.modal {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
-  width: 420px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.modal h3 {
-  margin: 0;
-  font-size: 15px;
-}
 .field {
   display: flex;
   flex-direction: column;

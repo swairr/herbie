@@ -18,7 +18,7 @@ import {
   type MinuteRange
 } from '@shared/schedule'
 import { actualMsByTodo, aggregateDaySegments, placeJournals } from '@shared/timeline'
-import { groupItems, isComposingKeyboardEvent, journalHead } from '../utils'
+import { groupItems, isActivationKey, isComposingKeyboardEvent, journalHead } from '../utils'
 import { useAddTodo } from '../composables/useAddTodo'
 import { activityEnabled } from '../composables/useActivityEnabled'
 import {
@@ -249,6 +249,22 @@ function onDayInput(e: Event): void {
 
 function openTodo(t: Todo): void {
   editingTodo.value = t
+}
+
+function onTodoKeydown(t: Todo, e: KeyboardEvent): void {
+  if (e.target !== e.currentTarget) return
+  if (isActivationKey(e)) {
+    e.preventDefault()
+    openTodo(t)
+  }
+}
+
+function onJournalKeydown(e: JournalEntry, ev: KeyboardEvent): void {
+  if (ev.target !== ev.currentTarget) return
+  if (isActivationKey(ev)) {
+    ev.preventDefault()
+    openJournal(e)
+  }
 }
 
 function openSegment(s: Segment): void {
@@ -647,9 +663,12 @@ onBeforeUnmount(() => {
               class="untimed-item"
               :class="{ done: !!t.completedAt, overdue: isOverdue(t) }"
               draggable="true"
+              role="button"
+              tabindex="0"
               @dragstart="onDragStart(t, $event)"
               @dragend="onDragEnd"
               @click="openTodo(t)"
+              @keydown="onTodoKeydown(t, $event)"
             >
               <input
                 class="check"
@@ -664,7 +683,10 @@ onBeforeUnmount(() => {
               v-for="e in untimedJournals"
               :key="e.id"
               class="untimed-item journal"
+              role="button"
+              tabindex="0"
               @click="openJournal(e)"
+              @keydown="onJournalKeydown(e, $event)"
             >
               <span class="kind">日志</span>
               <span class="title">{{ journalHead(e) }}</span>
@@ -695,9 +717,12 @@ onBeforeUnmount(() => {
               class="todo-item"
               :class="{ done: !!t.completedAt, overdue: !t.completedAt && isOverdue(t) }"
               draggable="true"
+              role="button"
+              tabindex="0"
               @dragstart="onDragStart(t, $event)"
               @dragend="onDragEnd"
               @click="openTodo(t)"
+              @keydown="onTodoKeydown(t, $event)"
             >
               <input
                 class="check"

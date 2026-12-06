@@ -98,76 +98,45 @@ async function toggleDone(): Promise<void> {
 </script>
 
 <template>
-  <div class="overlay" @click.self="emit('close')">
-    <div class="modal">
-      <h3 class="todo-title">{{ todo.title }}</h3>
+  <ModalShell :title="todo.title" width="400px" @close="emit('close')">
+    <label class="field">
+      <span>计划日期</span>
+      <input v-model="date" type="date" />
+    </label>
 
+    <label class="check-row">
+      <input v-model="useTime" type="checkbox" />
+      <span>安排具体时间段</span>
+    </label>
+
+    <div v-if="useTime" class="time-row">
       <label class="field">
-        <span>计划日期</span>
-        <input v-model="date" type="date" />
+        <span>开始</span>
+        <input v-model="start" type="time" step="900" />
       </label>
-
-      <label class="check-row">
-        <input v-model="useTime" type="checkbox" />
-        <span>安排具体时间段</span>
+      <label class="field">
+        <span>结束</span>
+        <input v-model="end" type="time" step="900" />
       </label>
-
-      <div v-if="useTime" class="time-row">
-        <label class="field">
-          <span>开始</span>
-          <input v-model="start" type="time" step="900" />
-        </label>
-        <label class="field">
-          <span>结束</span>
-          <input v-model="end" type="time" step="900" />
-        </label>
-      </div>
-
-      <p v-if="error" class="error">{{ error }}</p>
-
-      <div class="modal-actions">
-        <button v-if="todo.plannedDate" class="danger" :disabled="busy" @click="clear">
-          清除安排
-        </button>
-        <button class="ghost" :disabled="busy" @click="toggleDone">
-          {{ todo.completedAt ? '取消完成' : '完成' }}
-        </button>
-        <span class="spacer"></span>
-        <button class="ghost" :disabled="busy" @click="emit('close')">取消</button>
-        <button class="primary" :disabled="busy" @click="save">保存</button>
-      </div>
     </div>
-  </div>
+
+    <p v-if="error" class="error">{{ error }}</p>
+
+    <div class="modal-actions">
+      <button v-if="todo.plannedDate" class="danger" :disabled="busy" @click="clear">
+        清除安排
+      </button>
+      <button class="ghost" :disabled="busy" @click="toggleDone">
+        {{ todo.completedAt ? '取消完成' : '完成' }}
+      </button>
+      <span class="spacer"></span>
+      <button class="ghost" :disabled="busy" @click="emit('close')">取消</button>
+      <button class="primary" :disabled="busy" @click="save">保存</button>
+    </div>
+  </ModalShell>
 </template>
 
 <style scoped>
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-}
-.modal {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
-  width: 400px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.todo-title {
-  margin: 0;
-  font-size: 15px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .field {
   display: flex;
   flex-direction: column;

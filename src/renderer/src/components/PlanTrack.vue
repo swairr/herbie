@@ -12,6 +12,7 @@ import {
 import { stableHue } from '@shared/timeline'
 import { heightFor, hueVar, laneStyle, planActualLabel, topFor } from '../timeline-geometry'
 import PlanDraft from './PlanDraft.vue'
+import { isActivationKey } from '../utils'
 
 // 计划轨:待办的时间块,保留原有的拖拽 / 缩放 / 完成 / 超期样式。
 // 空白处按住拖动可框选时间段,松开后由 PlanDraft 就地输入标题并创建待办。
@@ -162,6 +163,14 @@ function startResize(b: PositionedBlock, e: PointerEvent): void {
   window.addEventListener('pointercancel', stopResize, { once: true })
 }
 
+function onBlockKeydown(b: PositionedBlock, e: KeyboardEvent): void {
+  if (e.target !== e.currentTarget) return
+  if (isActivationKey(e)) {
+    e.preventDefault()
+    emit('open', b.todo)
+  }
+}
+
 function onResizeMove(e: PointerEvent): void {
   const r = resizing.value
   if (!r) return
@@ -205,7 +214,10 @@ onBeforeUnmount(() => {
       draggable="true"
       @dragstart="emit('drag-start', b.todo, $event)"
       @dragend="emit('drag-end')"
+      role="button"
+      tabindex="0"
       @click="emit('open', b.todo)"
+      @keydown="onBlockKeydown(b, $event)"
     >
       <div class="block-time">
         <span>{{ b.todo.plannedStart }}–{{ b.todo.plannedEnd }}</span>

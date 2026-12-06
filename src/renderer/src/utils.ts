@@ -1,5 +1,14 @@
 import type { JournalEntry, Todo } from '@shared/types'
 
+/** Enter / Space 激活自定义 role=button 元素;输入法组合态下不触发。 */
+export function isActivationKey(e: {
+  key: string
+  isComposing?: boolean
+  keyCode?: number
+}): boolean {
+  return !isComposingKeyboardEvent(e) && (e.key === 'Enter' || e.key === ' ')
+}
+
 /** 输入法正在组合候选词。此时 Enter/Esc 属于 IME,不能当作提交/取消处理。 */
 export function isComposingKeyboardEvent(e: { isComposing?: boolean; keyCode?: number }): boolean {
   return e.isComposing === true || e.keyCode === 229

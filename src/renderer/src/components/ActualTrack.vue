@@ -4,6 +4,7 @@ import type { Segment } from '@shared/types'
 import { minutesToTime, type MinuteRange } from '@shared/schedule'
 import { stableHue, type ActualBlock } from '@shared/timeline'
 import { durationMs, formatDuration, localTimeOfDay } from '@shared/time'
+import { isActivationKey } from '../utils'
 import { MIN_ACTUAL_BLOCK_PX, heightFor, laneStyle, topFor } from '../timeline-geometry'
 
 // 实际轨:当天 Activity Segment 的展示层聚合。点击聚合块就地展开原始片段,
@@ -24,6 +25,14 @@ const expanded = ref<string | null>(null)
 
 function toggle(key: string): void {
   expanded.value = expanded.value === key ? null : key
+}
+
+function onBlockKeydown(key: string, e: KeyboardEvent): void {
+  if (e.target !== e.currentTarget) return
+  if (isActivationKey(e)) {
+    e.preventDefault()
+    toggle(key)
+  }
 }
 
 function styleFor(b: ActualBlock): Record<string, string> {
@@ -72,7 +81,11 @@ function segRange(s: Segment): string {
     class="block"
     :class="{ idle: b.idle, expanded: expanded === b.id }"
     :style="{ ...styleFor(b), ...blockHue(b) }"
+    role="button"
+    tabindex="0"
+    :aria-expanded="expanded === b.id"
     @click="toggle(b.id)"
+    @keydown="onBlockKeydown(b.id, $event)"
   >
     <div class="block-time">
       {{ minutesToTime(b.startMin) }}–{{ minutesToTime(b.endMin) }}

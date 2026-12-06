@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import ModalShell from './ModalShell.vue'
 import type { JournalEntry } from '@shared/types'
 import { parseLabels } from '@shared/labels'
 
@@ -59,71 +60,42 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <div class="overlay" @click.self="emit('close')">
-    <div class="modal">
-      <h3>{{ entry ? '编辑日志' : '新建日志' }}</h3>
-      <label class="field">
-        <span>标题（可选）</span>
-        <input v-model="title" spellcheck="false" placeholder="无标题则以正文首行展示" />
-      </label>
-      <label class="field">
-        <span>正文（必填）</span>
-        <textarea
-          v-model="body"
-          spellcheck="false"
-          rows="8"
-          placeholder="记录思考、会议纪要…#标签 自动识别"
-        ></textarea>
-        <span v-if="labels.length" class="hint">将解析标签：{{ labels.join(', ') }}</span>
-      </label>
-      <label class="field">
-        <span>归属日</span>
-        <input v-model="date" type="date" />
-      </label>
-      <label class="check-row">
-        <input v-model="useTime" type="checkbox" />
-        <span>记录具体时刻（进入时间线日志轨）</span>
-      </label>
-      <label v-if="useTime" class="field">
-        <span>时刻</span>
-        <input v-model="time" type="time" step="60" />
-      </label>
-      <p v-if="saveError" class="error">{{ saveError }}</p>
-      <div class="modal-actions">
-        <button class="ghost" :disabled="busy" @click="emit('close')">取消</button>
-        <button class="primary" :disabled="busy" @click="save">保存</button>
-      </div>
+  <ModalShell :title="entry ? '编辑日志' : '新建日志'" width="520px" @close="emit('close')">
+    <label class="field">
+      <span>标题（可选）</span>
+      <input v-model="title" spellcheck="false" placeholder="无标题则以正文首行展示" />
+    </label>
+    <label class="field">
+      <span>正文（必填）</span>
+      <textarea
+        v-model="body"
+        spellcheck="false"
+        rows="8"
+        placeholder="记录思考、会议纪要…#标签 自动识别"
+      ></textarea>
+      <span v-if="labels.length" class="hint">将解析标签：{{ labels.join(', ') }}</span>
+    </label>
+    <label class="field">
+      <span>归属日</span>
+      <input v-model="date" type="date" />
+    </label>
+    <label class="check-row">
+      <input v-model="useTime" type="checkbox" />
+      <span>记录具体时刻（进入时间线日志轨）</span>
+    </label>
+    <label v-if="useTime" class="field">
+      <span>时刻</span>
+      <input v-model="time" type="time" step="60" />
+    </label>
+    <p v-if="saveError" class="error">{{ saveError }}</p>
+    <div class="modal-actions">
+      <button class="ghost" :disabled="busy" @click="emit('close')">取消</button>
+      <button class="primary" :disabled="busy" @click="save">保存</button>
     </div>
-  </div>
+  </ModalShell>
 </template>
 
 <style scoped>
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-}
-.modal {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
-  width: 520px;
-  max-width: 92vw;
-  max-height: 88vh;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.modal h3 {
-  margin: 0;
-  font-size: 15px;
-}
 .field {
   display: flex;
   flex-direction: column;

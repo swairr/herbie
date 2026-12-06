@@ -4,7 +4,7 @@ import type { LabelCount, Todo, TodoFilter } from '@shared/types'
 import { formatLocalShort, localDateString } from '@shared/time'
 import { formatPlanLabel, isSlotOverdue } from '@shared/schedule'
 import { parseLabels } from '@shared/labels'
-import { groupItems, isComposingKeyboardEvent } from '../utils'
+import { groupItems, isActivationKey, isComposingKeyboardEvent } from '../utils'
 import DetailText from '../components/DetailText.vue'
 import ScheduleEditor from '../components/ScheduleEditor.vue'
 import { useAddTodo } from '../composables/useAddTodo'
@@ -214,6 +214,14 @@ function onDropListEnd(e: DragEvent): void {
   void moveTodo(beforeId)
 }
 
+function onItemKeydown(t: Todo, e: KeyboardEvent): void {
+  if (e.target !== e.currentTarget) return
+  if (isActivationKey(e)) {
+    e.preventDefault()
+    expand(t)
+  }
+}
+
 function expand(t: Todo): void {
   const s = new Set(expanded.value)
   if (s.has(t.id)) s.delete(t.id)
@@ -404,7 +412,11 @@ onBeforeUnmount(() => {
           'drop-after': isHint(t.id, 'after')
         }"
         :data-todo-id="t.id"
+        role="button"
+        tabindex="0"
+        :aria-expanded="expanded.has(t.id)"
         @click="expand(t)"
+        @keydown="onItemKeydown(t, $event)"
         @dragover.prevent="onDragOverItem(t, $event)"
         @drop.stop="onDrop(t, $event)"
       >

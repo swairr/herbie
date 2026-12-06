@@ -4,7 +4,7 @@ import type { JournalEntry } from '@shared/types'
 import { layoutRanges, minutesToTime, type MinuteRange } from '@shared/schedule'
 import type { TimedJournal } from '@shared/timeline'
 import { MIN_JOURNAL_BLOCK_PX, topFor } from '../timeline-geometry'
-import { journalHead } from '../utils'
+import { isActivationKey, journalHead } from '../utils'
 
 // 日志窄轨:只有当天带时刻的 Journal Entry 出现;无时刻日志留在「全天」区。
 // 窄屏时折叠为列表(见 `narrow`),桌面宽度下按时刻定位。
@@ -19,6 +19,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'open', entry: JournalEntry): void
 }>()
+
+function onCardKeydown(entry: JournalEntry, e: KeyboardEvent): void {
+  if (e.target !== e.currentTarget) return
+  if (isActivationKey(e)) {
+    e.preventDefault()
+    emit('open', entry)
+  }
+}
 
 const positioned = computed(() =>
   layoutRanges(
@@ -56,7 +64,10 @@ const positioned = computed(() =>
         left: `calc(${(100 / p.lanes) * p.lane}% + 2px)`,
         width: `calc(${100 / p.lanes}% - 4px)`
       }"
+      role="button"
+      tabindex="0"
       @click="emit('open', p.item.entry)"
+      @keydown="onCardKeydown(p.item.entry, $event)"
     >
       <span class="jtime">{{ minutesToTime(p.startMin) }}</span>
       <span class="jhead">{{ journalHead(p.item.entry) }}</span>

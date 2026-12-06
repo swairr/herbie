@@ -3,6 +3,7 @@ import {
   splitLinks,
   groupItems,
   isComposingKeyboardEvent,
+  isActivationKey,
   journalHead
 } from '../src/renderer/src/utils'
 import type { Todo } from '@shared/types'
@@ -114,5 +115,18 @@ describe('journalHead', () => {
 
   it('uses a placeholder when empty', () => {
     expect(journalHead({ title: '   ', body: '\nsecond' })).toBe('(无内容)')
+  })
+})
+
+describe('isActivationKey', () => {
+  it('accepts Enter and Space', () => {
+    expect(isActivationKey({ key: 'Enter' })).toBe(true)
+    expect(isActivationKey({ key: ' ' })).toBe(true)
+  })
+
+  it('ignores other keys and IME composition', () => {
+    expect(isActivationKey({ key: 'Escape' })).toBe(false)
+    expect(isActivationKey({ key: 'Enter', isComposing: true })).toBe(false)
+    expect(isActivationKey({ key: ' ', keyCode: 229 })).toBe(false)
   })
 })
