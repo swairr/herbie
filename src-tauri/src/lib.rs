@@ -582,3 +582,24 @@ pub fn run() {
     });
     std::process::exit(exit_code);
 }
+
+#[cfg(test)]
+mod config_tests {
+    #[test]
+    fn tauri_config_sets_content_security_policy() {
+        let raw = include_str!("../tauri.conf.json");
+        let config: serde_json::Value = serde_json::from_str(raw).unwrap();
+        let security = &config["app"]["security"];
+        let csp = security["csp"].as_str().unwrap_or_default();
+        assert!(csp.contains("default-src 'self'"), "csp: {csp}");
+        assert!(
+            csp.contains("connect-src ipc: http://ipc.localhost"),
+            "csp must allow Tauri IPC: {csp}"
+        );
+        let dev_csp = security["devCsp"].as_str().unwrap_or_default();
+        assert!(
+            dev_csp.contains("ws://localhost:5173"),
+            "devCsp must allow Vite HMR websocket: {dev_csp}"
+        );
+    }
+}
