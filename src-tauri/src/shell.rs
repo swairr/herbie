@@ -370,7 +370,7 @@ pub fn refresh_tray_menu(app: &AppHandle) -> tauri::Result<()> {
     let update = MenuItem::with_id(
         app,
         TRAY_UPDATE_ID,
-        &crate::update::tray_update_label(&update_state),
+        crate::update::tray_update_label(&update_state),
         crate::update::tray_update_enabled(&update_state),
         None::<&str>,
     )?;
@@ -412,7 +412,7 @@ pub fn refresh_tray_update_item() -> tauri::Result<()> {
         .expect("tray update mutex poisoned")
         .as_ref()
     {
-        item.set_text(&crate::update::tray_update_label(&state))?;
+        item.set_text(crate::update::tray_update_label(&state))?;
         item.set_enabled(crate::update::tray_update_enabled(&state))?;
     }
     Ok(())

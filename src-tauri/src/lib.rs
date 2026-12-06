@@ -56,6 +56,7 @@ pub fn activity_recording_enabled(conn: &rusqlite::Connection) -> bool {
 ///    `start_tracking` 再写段开关;handle 存起来供 stop 拆除。
 /// 2) idle 轮询线程:对应 TS `setInterval(poll, 20s)`(先睡再 poll,首次在启动 20s 后)。
 /// 3) 电源/锁屏:`start_power_watcher` 映射为 `PowerEvent` 驱动 `on_power`。
+///
 /// 锁顺序全程「先 tracker 后 db」:钩子/轮询回调内先锁 tracker state,再经 ConnAccess
 /// 锁 DB;此处不引入与 tracker 反向的锁序。
 ///
@@ -480,7 +481,7 @@ pub fn run() {
 
             // 3c-B 生产接线:TRACKER 已在上面提前 set,setup 内即可启动前台钩子/
             // idle 轮询/电源事件(平台具备追踪能力时生效;Linux 为 no-op,ADR 0004)。
-            start_tracking_system(&app.handle());
+            start_tracking_system(app.handle());
 
             // 切片6 外壳:主窗口托盘驻留 + Quick Add 窗口 + 托盘 + 全局快捷键。
             let handle = app.handle();
@@ -540,7 +541,7 @@ pub fn run() {
         .expect("error while building tauri application");
 
     let exit_code = app.run_return(|app, event| {
-        if let tauri::RunEvent::ExitRequested { code: _, .. } = event {
+        if let tauri::RunEvent::ExitRequested { .. } = event {
             // 唯一退出路径是托盘「退出」;此处拆除追踪(join 轮询 + 关开放段/前台钩子)、
             // 反注册快捷键。DB 由进程退出回收(WAL 安全)。
             // 注:不在此处 destroy 窗口,否则会触发 tauri 第二次 ExitRequested(code=None),

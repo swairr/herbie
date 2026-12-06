@@ -69,7 +69,7 @@ impl LocalConn {
 impl ConnAccess for LocalConn {
     fn lock_conn<R>(&self, f: impl FnOnce(&rusqlite::Connection) -> R) -> R {
         let g = self.0.lock().expect("conn poisoned");
-        f(&*g)
+        f(&g)
     }
 }
 
@@ -375,9 +375,11 @@ mod tests {
     // 等价 TS `fakeNotifier`:存一条 cb,`emit` 命中。cb 存 `Arc<Mutex<Option<cb>>>`,
     // 以便克隆出句柄在外部 emit(对应 JS 对象引用语义)—— gateNotifier 按值取走后,
     // 该句柄仍与被包的 FakeHook 共享同一 cb 存储。
+    type HookCallback = Arc<Mutex<Option<Box<dyn FnMut(WinHookEvent) + Send + 'static>>>>;
+
     #[derive(Clone)]
     struct FakeHook {
-        cb: Arc<Mutex<Option<Box<dyn FnMut(WinHookEvent) + Send + 'static>>>>,
+        cb: HookCallback,
     }
     impl FakeHook {
         fn new() -> Self {
@@ -415,7 +417,7 @@ mod tests {
     where
         F: FnOnce(&Connection) -> R,
     {
-        f(&*conn.lock().unwrap())
+        f(&conn.lock().unwrap())
     }
 
     // ①跨阈开 idle 段。

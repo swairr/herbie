@@ -102,6 +102,7 @@ fn fetch_todo(conn: &Connection, id: &str) -> rusqlite::Result<Todo> {
 /// + `ORDER BY (completedAt IS NULL) DESC,
 ///             CASE WHEN completedAt IS NULL THEN sortOrder END ASC,
 ///             completedAt DESC, createdAt DESC`。
+///
 /// pending 按手动排序 `sortOrder` 升序(拖拽排序,迁移 0004);done 仍按 completedAt 降序。
 pub fn list_todos(conn: &Connection, filter: Option<&TodoFilter>) -> rusqlite::Result<Vec<Todo>> {
     let mut sql = format!("SELECT {} FROM todos WHERE deletedAt IS NULL", TODO_COLUMNS);

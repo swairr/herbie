@@ -239,11 +239,9 @@ pub fn list_segments_by_day(
         Err(_) => return Vec::new(),
     };
     let mut out: Vec<Segment> = Vec::new();
-    for r in rows {
-        if let Ok(seg) = r {
-            if let Some(slice) = split_at_midnight(&seg, local_date, now) {
-                out.push(slice);
-            }
+    for seg in rows.flatten() {
+        if let Some(slice) = split_at_midnight(&seg, local_date, now) {
+            out.push(slice);
         }
     }
     out
@@ -634,9 +632,11 @@ mod tests {
 
     // 等价 TS `fakeNotifier`:计数 starts/stops + 存 cb 供外部 emit。cb 存
     // `Arc<Mutex<Option<...>>>`,clone 出的 emit 句柄共享同一存储(对应 JS 对象引用语义)。
+    type HookCallback = Arc<Mutex<Option<Box<dyn FnMut(WinHookEvent) + Send + 'static>>>>;
+
     #[derive(Clone)]
     struct FakeHook {
-        cb: Arc<Mutex<Option<Box<dyn FnMut(WinHookEvent) + Send + 'static>>>>,
+        cb: HookCallback,
         starts: Arc<Mutex<i64>>,
         stops: Arc<Mutex<i64>>,
     }
@@ -705,7 +705,7 @@ mod tests {
     where
         F: FnOnce(&Connection) -> R,
     {
-        f(&*conn.lock().unwrap())
+        f(&conn.lock().unwrap())
     }
 
     // 翻译 segments.test.ts 的 5 条依赖 notifier 的用例。
