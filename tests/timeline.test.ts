@@ -65,6 +65,17 @@ describe('aggregateDaySegments', () => {
     expect(out[0].idle).toBe(false)
   })
 
+  it('uses the minimum rendered span when assigning lanes', () => {
+    const segs = [
+      segment(at('09:00'), at('09:05'), { processName: 'A.exe' }),
+      segment(at('09:05'), at('09:10'), { processName: 'B.exe' })
+    ]
+    const plain = aggregateDaySegments(segs, {}, DAY)
+    expect(plain.map((b) => b.lanes)).toEqual([1, 1])
+    const padded = aggregateDaySegments(segs, {}, DAY, new Date(at('10:00')), 50)
+    expect(padded.map((b) => b.lanes)).toEqual([2, 2])
+  })
+
   it('splits the same group when the gap exceeds the merge threshold', () => {
     const out = aggregateDaySegments(
       [

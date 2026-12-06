@@ -23,6 +23,10 @@ export function zoomedPxPerMin(pxPerMin: number, deltaY: number): number {
 
 /** 块内最小高度,避免短块文字被裁掉。 */
 export const MIN_BLOCK_PX = 24
+/** 实际轨块的最小高度(需容纳时间 + 标签两行)。 */
+export const MIN_ACTUAL_BLOCK_PX = 40
+/** 日志轨卡片最小高度(与 JournalTrack 的 CSS min-height 保持一致)。 */
+export const MIN_JOURNAL_BLOCK_PX = 40
 
 export function gridHeight(range: MinuteRange, pxPerMin = PX_PER_MIN): number {
   return (range.endMin - range.startMin) * pxPerMin

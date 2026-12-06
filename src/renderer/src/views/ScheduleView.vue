@@ -21,7 +21,13 @@ import { actualMsByTodo, aggregateDaySegments, placeJournals } from '@shared/tim
 import { groupItems, isComposingKeyboardEvent } from '../utils'
 import { useAddTodo } from '../composables/useAddTodo'
 import { activityEnabled } from '../composables/useActivityEnabled'
-import { PX_PER_MIN, topFor, zoomedPxPerMin } from '../timeline-geometry'
+import {
+  MIN_ACTUAL_BLOCK_PX,
+  MIN_BLOCK_PX,
+  PX_PER_MIN,
+  topFor,
+  zoomedPxPerMin
+} from '../timeline-geometry'
 import ScheduleEditor from '../components/ScheduleEditor.vue'
 import SegmentEditor from '../components/SegmentEditor.vue'
 import JournalEditor from '../components/JournalEditor.vue'
@@ -92,10 +98,16 @@ const todoTitles = computed<Record<string, string>>(() => {
   return map
 })
 
-const planBlocks = computed(() => layoutDay(dayTodos.value))
+const planBlocks = computed(() => layoutDay(dayTodos.value, MIN_BLOCK_PX / pxPerMin.value))
 const actualMs = computed(() => actualMsByTodo(segments.value, now.value))
 const actualBlocks = computed(() =>
-  aggregateDaySegments(segments.value, todoTitles.value, day.value, now.value)
+  aggregateDaySegments(
+    segments.value,
+    todoTitles.value,
+    day.value,
+    now.value,
+    MIN_ACTUAL_BLOCK_PX / pxPerMin.value
+  )
 )
 const visibleActualBlocks = computed(() =>
   hideIdle.value ? actualBlocks.value.filter((b) => !b.idle) : actualBlocks.value

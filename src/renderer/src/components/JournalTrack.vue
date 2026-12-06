@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { JournalEntry } from '@shared/types'
 import { layoutRanges, minutesToTime, type MinuteRange } from '@shared/schedule'
 import type { TimedJournal } from '@shared/timeline'
-import { topFor } from '../timeline-geometry'
+import { MIN_JOURNAL_BLOCK_PX, topFor } from '../timeline-geometry'
 
 // 日志窄轨:只有当天带时刻的 Journal Entry 出现;无时刻日志留在「全天」区。
 // 窄屏时折叠为列表(见 `narrow`),桌面宽度下按时刻定位。
@@ -25,7 +25,8 @@ const positioned = computed(() =>
       item,
       startMin: item.startMin,
       endMin: item.startMin + 20
-    }))
+    })),
+    MIN_JOURNAL_BLOCK_PX / props.pxPerMin
   )
 )
 

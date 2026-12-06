@@ -81,7 +81,8 @@ export function aggregateDaySegments(
   segments: Segment[],
   todoTitles: Record<string, string>,
   day: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  minSpanMin = 0
 ): ActualBlock[] {
   const sorted = [...segments].sort((a, b) => {
     const as = new Date(a.startAt).getTime()
@@ -133,7 +134,10 @@ export function aggregateDaySegments(
     startMin: minuteInDay(d.startAt, day),
     endMin: minuteInDay(d.endAt, day)
   }))
-  const laidOut = layoutRanges(drafts.map((d, i) => ({ draft: d, ...ranges[i] })))
+  const laidOut = layoutRanges(
+    drafts.map((d, i) => ({ draft: d, ...ranges[i] })),
+    minSpanMin
+  )
   return laidOut.map(({ draft, startMin, endMin, lane, lanes }, index) => ({
     id: `${draft.key}#${index}`,
     key: draft.key,

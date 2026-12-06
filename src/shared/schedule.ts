@@ -185,10 +185,17 @@ export interface MinuteRange {
 /**
  * 通用重叠布局:按开始时间排序,重叠簇内贪心分配列,同一簇内所有块共享列数,
  * 保证左右分栏互不遮挡。计划块与活动聚合块共用这一规则。
+ *
+ * `minSpanMin` 是渲染层的最小块高折算成的分钟数:块的实际高度会被 `heightFor`
+ * 抬到最小像素,若分栏只按原始分钟区间判断,相邻短块在视觉上仍会互相覆盖。
+ * 传入该值后按「max(结束分钟, 开始 + minSpanMin)」参与重叠判断。
  */
 export function layoutRanges<T extends MinuteRange>(
-  items: T[]
+  items: T[],
+  minSpanMin = 0
 ): (T & { lane: number; lanes: number })[] {
+  const pad = Number.isFinite(minSpanMin) && minSpanMin > 0 ? minSpanMin : 0
+  const spanEnd = (item: T): number => Math.max(item.endMin, item.startMin + pad)
   const sorted = [...items].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin)
   const out: (T & { lane: number; lanes: number })[] = []
   let cluster: T[] = []
@@ -201,9 +208,9 @@ export function layoutRanges<T extends MinuteRange>(
       let lane = laneEnds.findIndex((end) => end <= item.startMin)
       if (lane === -1) {
         lane = laneEnds.length
-        laneEnds.push(item.endMin)
+        laneEnds.push(spanEnd(item))
       } else {
-        laneEnds[lane] = item.endMin
+        laneEnds[lane] = spanEnd(item)
       }
       return { item, lane }
     })
@@ -218,16 +225,16 @@ export function layoutRanges<T extends MinuteRange>(
   for (const item of sorted) {
     if (cluster.length > 0 && item.startMin >= clusterEnd) flush()
     cluster.push(item)
-    clusterEnd = Math.max(clusterEnd, item.endMin)
+    clusterEnd = Math.max(clusterEnd, spanEnd(item))
   }
   flush()
   return out
 }
 
 /**
- * 计算当天有时间段待办的时间轴布局。
+ * 计算当天有时间段待办的时间轴布局。`minSpanMin` 见 `layoutRanges`。
  */
-export function layoutDay(todos: Todo[]): PositionedBlock[] {
+export function layoutDay(todos: Todo[], minSpanMin = 0): PositionedBlock[] {
   const items: { todo: Todo; startMin: number; endMin: number }[] = []
   for (const todo of todos) {
     const startMin = timeToMinutes(todo.plannedStart)
@@ -235,7 +242,7 @@ export function layoutDay(todos: Todo[]): PositionedBlock[] {
     if (startMin === null || endMin === null || endMin <= startMin) continue
     items.push({ todo, startMin, endMin })
   }
-  return layoutRanges(items)
+  return layoutRanges(items, minSpanMin)
 }
 
 /**

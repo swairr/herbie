@@ -173,6 +173,23 @@ describe('layoutDay', () => {
     expect(out[0].endMin).toBe(600)
   })
 
+  it('accounts for the minimum rendered span when assigning lanes', () => {
+    const a = todo({ id: 'a', plannedDate: TODAY, plannedStart: '09:00', plannedEnd: '09:15' })
+    const b = todo({ id: 'b', plannedDate: TODAY, plannedStart: '09:15', plannedEnd: '09:30' })
+    // 原始区间相邻,不分栏;渲染最小高度会互相覆盖,传 minSpanMin 后拆成两栏。
+    expect(layoutDay([a, b]).map((x) => x.lanes)).toEqual([1, 1])
+    const out = layoutDay([a, b], 30)
+    expect(out.map((x) => x.lane)).toEqual([0, 1])
+    expect(out.map((x) => x.lanes)).toEqual([2, 2])
+  })
+
+  it('keeps short blocks in one lane when the minimum span does not overlap', () => {
+    const a = todo({ id: 'a', plannedDate: TODAY, plannedStart: '09:00', plannedEnd: '09:15' })
+    const b = todo({ id: 'b', plannedDate: TODAY, plannedStart: '09:30', plannedEnd: '09:45' })
+    const out = layoutDay([a, b], 30)
+    expect(out.map((x) => x.lanes)).toEqual([1, 1])
+  })
+
   it('skips untimed and malformed slots', () => {
     const out = layoutDay([
       todo({ id: 'u' }),

@@ -4,7 +4,7 @@ import type { Segment } from '@shared/types'
 import { minutesToTime, type MinuteRange } from '@shared/schedule'
 import { stableHue, type ActualBlock } from '@shared/timeline'
 import { durationMs, formatDuration, localTimeOfDay } from '@shared/time'
-import { heightFor, laneStyle, topFor } from '../timeline-geometry'
+import { MIN_ACTUAL_BLOCK_PX, heightFor, laneStyle, topFor } from '../timeline-geometry'
 
 // 实际轨:当天 Activity Segment 的展示层聚合。点击聚合块就地展开原始片段,
 // 点原始片段打开 SegmentEditor(不做片段边界编辑)。
@@ -39,7 +39,7 @@ function styleFor(b: ActualBlock): Record<string, string> {
 const DETAIL_MIN_PX = 52
 
 function actualHeight(b: ActualBlock): number {
-  return Math.max(40, heightFor(b.startMin, b.endMin, props.range, props.pxPerMin))
+  return Math.max(MIN_ACTUAL_BLOCK_PX, heightFor(b.startMin, b.endMin, props.range, props.pxPerMin))
 }
 
 /** 块太矮时不挤第三行详情,优先保证时间和标签可见。 */
