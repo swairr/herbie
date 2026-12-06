@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
       <p v-if="shortcutError" class="error">{{ shortcutError }}</p>
 
       <label class="field">
-        <span>唤醒主窗口快捷键</span>
+        <span>显示 / 隐藏主窗口快捷键</span>
         <button
           type="button"
           class="capture"
@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
         >
           {{ capturing === 'mainShortcut' ? '请按下组合键…（Esc 取消）' : mainShortcut || '未设置' }}
         </button>
-        <em class="hint">主窗口隐藏到托盘后，用该快捷键重新唤出</em>
+        <em class="hint">主窗口在前台时按下隐藏到托盘，其他情况唤出并聚焦</em>
       </label>
       <p v-if="mainShortcutError" class="error">{{ mainShortcutError }}</p>
 

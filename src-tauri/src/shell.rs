@@ -11,7 +11,8 @@
 //!   `app.exit(0)`,`lib.rs` 的 `RunEvent::ExitRequested` 拆除追踪/快捷键。
 //! - 全局快捷键:tauri-plugin-global-shortcut。两个组合键各司其职:
 //!   `shortcut`(默认 `Ctrl+Shift+Space`)唤起 Quick Add;`mainShortcut`
-//!   (默认 `Ctrl+Shift+M`)唤醒主窗口。注册失败各自写 `shortcutError` /
+//!   (默认 `Ctrl+Shift+M`)切换主窗口显示/隐藏(前台时隐藏到托盘,否则唤出并聚焦)。
+//!   注册失败各自写 `shortcutError` /
 //!   `mainShortcutError` 设置并 emit `shortcut://error` / `mainShortcut://error`;
 //!   成功清空对应错误设置。`settings_set` 改键后分别重注册。
 
@@ -99,6 +100,23 @@ pub fn shortcut_error_message(accel: &str) -> String {
     format!("快捷键 \"{accel}\" 注册失败,请在设置中更换")
 }
 
+/// 主窗口快捷键的动作:已在前台显示时隐藏到托盘,其余情况一律唤出并聚焦。
+#[derive(Debug, PartialEq, Eq)]
+pub enum MainWindowAction {
+    Hide,
+    Show,
+}
+
+/// 由主窗口当前状态决定快捷键行为。只有「可见 + 未最小化 + 已聚焦」才隐藏,
+/// 避免窗口在后台或最小化时被快捷键误藏。
+pub fn main_shortcut_action(visible: bool, minimized: bool, focused: bool) -> MainWindowAction {
+    if visible && !minimized && focused {
+        MainWindowAction::Hide
+    } else {
+        MainWindowAction::Show
+    }
+}
+
 /// 判断外部 URL 是否允许由 `shell_open_external` 打开:仅 http/https/mailto,
 /// 对齐 tauri-plugin-opener 的默认 scope(CVE-2025-20605 修复点)。手动提取 scheme,
 /// 避免引入新依赖;含 scheme 语法校验(首字母 + [A-Za-z0-9+.-])。
@@ -172,6 +190,21 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+/// 全局快捷键切换主窗口:前台显示时隐藏到托盘,已隐藏 / 最小化 / 在后台时唤出并聚焦。
+pub fn toggle_main_window(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let visible = window.is_visible().unwrap_or(false);
+    let minimized = window.is_minimized().unwrap_or(false);
+    let focused = window.is_focused().unwrap_or(false);
+    if main_shortcut_action(visible, minimized, focused) == MainWindowAction::Hide {
+        let _ = window.hide();
+    } else {
+        show_main_window(app);
     }
 }
 
@@ -472,9 +505,9 @@ pub fn register_main_shortcut(app: &AppHandle) {
     let result = app.global_shortcut().on_shortcut(
         accel.as_str(),
         move |app, _shortcut, event| {
-            // 仅按下触发(避免释放事件重复唤起)。
+            // 仅按下触发(避免释放事件重复切换)。
             if event.state == ShortcutState::Pressed {
-                show_main_window(app);
+                toggle_main_window(app);
             }
         },
     );
@@ -529,6 +562,29 @@ mod tests {
         assert!(!off_work_item_enabled(true));
         assert!(off_work_item_enabled(false));
         assert_eq!(tray_tooltip(), "Herbie");
+    }
+
+    #[test]
+    fn main_shortcut_toggles_only_when_focused_visible() {
+        assert_eq!(
+            main_shortcut_action(true, false, true),
+            MainWindowAction::Hide
+        );
+        // 可见但在后台(被其他窗口遮挡):唤出并聚焦,不隐藏。
+        assert_eq!(
+            main_shortcut_action(true, false, false),
+            MainWindowAction::Show
+        );
+        // 最小化:恢复而不是隐藏。
+        assert_eq!(
+            main_shortcut_action(true, true, true),
+            MainWindowAction::Show
+        );
+        // 已隐藏到托盘:显示。
+        assert_eq!(
+            main_shortcut_action(false, false, false),
+            MainWindowAction::Show
+        );
     }
 
     #[test]

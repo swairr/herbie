@@ -8,7 +8,7 @@ H.E.R.B.I.E 是用于待办跟踪、任务安排、时间记录、日志手账�
 - 数据存于本地 SQLite（Windows：`%APPDATA%/herbie/herbie.db`；Linux：`$XDG_DATA_HOME/herbie/herbie.db`，默认 `~/.local/share/herbie/`），WAL + 外键，SQL 迁移体系管理 schema
 - 驻留托盘：关闭窗口后停留在托盘，仅通过托盘菜单退出
 - 全局快捷键唤醒 Quick Add 小窗口（默认 `Ctrl+Shift+Space`，可配置）
-- 全局快捷键唤醒主窗口（默认 `Ctrl+Shift+M`，可配置）
+- 全局快捷键显示 / 隐藏主窗口（默认 `Ctrl+Shift+M`，可配置）
 - 设置页：导出目录、快捷键、活动记录开关、空闲阈值、片段防抖时长等可配置
 - 自动更新（Windows）：nightly 通道自动检查（启动 30s 后 + 每 24h，可关闭），绿色版 exe 自替换重启；Linux 保留检查、不支持自替换（提示手动下载）
 - 更新失败排查（Windows）：失败原因携带 HTTP 状态码 / 哈希对比等技术细节，托盘「更新失败」可点击直达设置页；全部失败记录落盘 `%APPDATA%/herbie/update.log`
