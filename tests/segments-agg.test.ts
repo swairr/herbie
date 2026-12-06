@@ -32,7 +32,12 @@ describe('aggregateByProcess', () => {
 
   it('excludes idle segments', () => {
     const rows = aggregateByProcess([
-      mk({ kind: 'idle', processName: '[idle]', startAt: '2026-08-03T10:00:00', endAt: '2026-08-03T11:00:00' }),
+      mk({
+        kind: 'idle',
+        processName: '[idle]',
+        startAt: '2026-08-03T10:00:00',
+        endAt: '2026-08-03T11:00:00'
+      }),
       mk({ processName: 'a.exe', startAt: '2026-08-03T10:00:00', endAt: '2026-08-03T10:10:00' })
     ])
     expect(rows).toHaveLength(1)
@@ -48,9 +53,10 @@ describe('aggregateByProcess', () => {
 
   it('clamps open segment end to now', () => {
     const now = new Date(2026, 7, 3, 11, 0, 0)
-    const rows = aggregateByProcess([
-      mk({ processName: 'a.exe', startAt: '2026-08-03T10:00:00', endAt: null })
-    ], now)
+    const rows = aggregateByProcess(
+      [mk({ processName: 'a.exe', startAt: '2026-08-03T10:00:00', endAt: null })],
+      now
+    )
     expect(rows[0].ms).toBe(60 * 60_000)
   })
 })
@@ -72,9 +78,10 @@ describe('aggregateByTodo', () => {
   })
 
   it('buckets unassociated segments under (未关联)', () => {
-    const rows = aggregateByTodo([
-      mk({ todoId: null, startAt: '2026-08-03T10:00:00', endAt: '2026-08-03T10:15:00' })
-    ], {})
+    const rows = aggregateByTodo(
+      [mk({ todoId: null, startAt: '2026-08-03T10:00:00', endAt: '2026-08-03T10:15:00' })],
+      {}
+    )
     expect(rows).toHaveLength(1)
     expect(rows[0].label).toBe('(未关联)')
   })
@@ -90,8 +97,18 @@ describe('aggregateByTodo', () => {
   it('counts idle segments under todo bucket', () => {
     const rows = aggregateByTodo(
       [
-        mk({ todoId: 't1', kind: 'idle', startAt: '2026-08-03T10:00:00', endAt: '2026-08-03T10:20:00' }),
-        mk({ todoId: 't1', kind: 'activity', startAt: '2026-08-03T10:20:00', endAt: '2026-08-03T10:30:00' })
+        mk({
+          todoId: 't1',
+          kind: 'idle',
+          startAt: '2026-08-03T10:00:00',
+          endAt: '2026-08-03T10:20:00'
+        }),
+        mk({
+          todoId: 't1',
+          kind: 'activity',
+          startAt: '2026-08-03T10:20:00',
+          endAt: '2026-08-03T10:30:00'
+        })
       ],
       { t1: 'X' }
     )
@@ -103,7 +120,12 @@ describe('aggregateIdle', () => {
   it('sums idle segment durations', () => {
     const total = aggregateIdle([
       mk({ kind: 'idle', startAt: '2026-08-03T10:00:00', endAt: '2026-08-03T10:05:00' }),
-      mk({ kind: 'activity', processName: 'a.exe', startAt: '2026-08-03T10:05:00', endAt: '2026-08-03T10:30:00' }),
+      mk({
+        kind: 'activity',
+        processName: 'a.exe',
+        startAt: '2026-08-03T10:05:00',
+        endAt: '2026-08-03T10:30:00'
+      }),
       mk({ kind: 'idle', startAt: '2026-08-03T11:00:00', endAt: '2026-08-03T11:02:00' })
     ])
     expect(total).toBe(7 * 60_000)

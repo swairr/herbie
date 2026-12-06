@@ -67,11 +67,21 @@ async function save(): Promise<void> {
       <h3>编辑片段</h3>
       <label class="field">
         <span>备注</span>
-        <textarea v-model="note" spellcheck="false" rows="3" placeholder="为这段时间加一句说明"></textarea>
+        <textarea
+          v-model="note"
+          spellcheck="false"
+          rows="3"
+          placeholder="为这段时间加一句说明"
+        ></textarea>
       </label>
       <label class="field">
         <span>关联 Todo</span>
-        <input v-model="query" spellcheck="false" placeholder="搜索 Todo…" @focus="menuOpen = true" />
+        <input
+          v-model="query"
+          spellcheck="false"
+          placeholder="搜索 Todo…"
+          @focus="menuOpen = true"
+        />
         <div v-if="menuOpen" class="todo-menu">
           <button v-for="t in options" :key="t.id" @click="pick(t)">{{ t.title }}</button>
           <button class="ghost clear" @click="clear">取消关联</button>

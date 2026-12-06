@@ -126,7 +126,9 @@ async function toggleDone(): Promise<void> {
       <p v-if="error" class="error">{{ error }}</p>
 
       <div class="modal-actions">
-        <button v-if="todo.plannedDate" class="danger" :disabled="busy" @click="clear">清除安排</button>
+        <button v-if="todo.plannedDate" class="danger" :disabled="busy" @click="clear">
+          清除安排
+        </button>
         <button class="ghost" :disabled="busy" @click="toggleDone">
           {{ todo.completedAt ? '取消完成' : '完成' }}
         </button>

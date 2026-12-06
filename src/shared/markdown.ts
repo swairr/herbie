@@ -51,5 +51,10 @@ export function exportMarkdown(todos: Todo[]): string {
     lines.push(...renderItem(t))
     lines.push('')
   }
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n'
+  return (
+    lines
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trimEnd() + '\n'
+  )
 }

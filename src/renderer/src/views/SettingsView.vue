@@ -87,7 +87,10 @@ async function onToggleAutoUpdate(): Promise<void> {
 
 async function onToggleUpdateSkipCert(): Promise<void> {
   try {
-    await window.api.settings.set('updateSkipCertCheck', updateSkipCertCheck.value ? 'true' : 'false')
+    await window.api.settings.set(
+      'updateSkipCertCheck',
+      updateSkipCertCheck.value ? 'true' : 'false'
+    )
     updateSkipCertError.value = null
   } catch (e) {
     updateSkipCertCheck.value = !updateSkipCertCheck.value
@@ -111,7 +114,9 @@ async function onCheckUpdate(): Promise<void> {
 }
 
 function onApplyUpdate(): void {
-  const ok = window.confirm('将下载并替换为最新 nightly 版本,随后自动重启应用。当前活动记录会与托盘退出一致地正常收尾。')
+  const ok = window.confirm(
+    '将下载并替换为最新 nightly 版本,随后自动重启应用。当前活动记录会与托盘退出一致地正常收尾。'
+  )
   if (!ok) return
   // 同步守卫类错误(如重复点击「正在下载更新,请稍候」)必须可见,不能被 void 吞掉。
   window.api.update
@@ -217,7 +222,9 @@ onBeforeUnmount(() => {
           :disabled="capturing !== null && capturing !== 'mainShortcut'"
           @click="startCapture('mainShortcut')"
         >
-          {{ capturing === 'mainShortcut' ? '请按下组合键…（Esc 取消）' : mainShortcut || '未设置' }}
+          {{
+            capturing === 'mainShortcut' ? '请按下组合键…（Esc 取消）' : mainShortcut || '未设置'
+          }}
         </button>
         <em class="hint">主窗口在前台时按下隐藏到托盘，其他情况唤出并聚焦</em>
       </label>
@@ -264,7 +271,8 @@ onBeforeUnmount(() => {
         </div>
         <em v-if="!activitySupported" class="hint">当前平台不支持活动记录，已固定关闭</em>
         <em v-else class="hint">
-          关闭后停止采集前台 / 空闲片段，并隐藏「时间」页签、日程实际轨与「下班」入口；历史记录仍保留
+          关闭后停止采集前台 /
+          空闲片段，并隐藏「时间」页签、日程实际轨与「下班」入口；历史记录仍保留
         </em>
       </label>
       <p v-if="activityError" class="error">{{ activityError }}</p>
@@ -284,15 +292,21 @@ onBeforeUnmount(() => {
           <input type="checkbox" v-model="updateSkipCertCheck" @change="onToggleUpdateSkipCert" />
           <span>绕过证书校验</span>
         </div>
-        <em class="hint">默认校验更新服务器证书；仅在自签名证书 / 内网代理场景下开启，存在安全风险</em>
+        <em class="hint"
+          >默认校验更新服务器证书；仅在自签名证书 / 内网代理场景下开启，存在安全风险</em
+        >
       </label>
       <p v-if="updateSkipCertError" class="error">{{ updateSkipCertError }}</p>
 
       <div class="field wide">
         <span>当前版本</span>
         <div class="update-line">
-          <span>{{ updateVersion.sha ? `nightly-${updateVersion.sha.slice(0, 7)}` : '开发模式' }}</span>
-          <button class="ghost" :disabled="updateVersion.devBuild" @click="onCheckUpdate">检查更新</button>
+          <span>{{
+            updateVersion.sha ? `nightly-${updateVersion.sha.slice(0, 7)}` : '开发模式'
+          }}</span>
+          <button class="ghost" :disabled="updateVersion.devBuild" @click="onCheckUpdate">
+            检查更新
+          </button>
         </div>
         <em class="hint">开发模式（本地构建）不参与更新</em>
       </div>

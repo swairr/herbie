@@ -73,7 +73,10 @@ pub fn write_file(dir: &str, filename: &str, content: &str) -> Result<String, St
     }
     for comp in p.components() {
         if matches!(comp, std::path::Component::ParentDir) {
-            return Err(format!("invalid filename: parent dir component {}", filename));
+            return Err(format!(
+                "invalid filename: parent dir component {}",
+                filename
+            ));
         }
     }
     let target = Path::new(dir).join(filename);
@@ -153,7 +156,10 @@ mod tests {
             "\\\\server\\share.md",
             "",
         ] {
-            assert!(write_file(td.dir_str(), bad, "x").is_err(), "should reject {bad:?}");
+            assert!(
+                write_file(td.dir_str(), bad, "x").is_err(),
+                "should reject {bad:?}"
+            );
         }
         assert!(
             td.path().read_dir().unwrap().next().is_none(),
@@ -165,7 +171,8 @@ mod tests {
     #[test]
     fn write_journal_file_writes_to_journal_subdir() {
         let td = TempDir::new();
-        let path = write_file(td.dir_str(), "journal/2026-08-04.md", "# 日志 2026-08-04\n").unwrap();
+        let path =
+            write_file(td.dir_str(), "journal/2026-08-04.md", "# 日志 2026-08-04\n").unwrap();
         let expected = td.path().join("journal").join("2026-08-04.md");
         assert_eq!(Path::new(&path), expected.as_path());
         let data = std::fs::read_to_string(expected).unwrap();

@@ -125,7 +125,14 @@ pub fn open_segment(conn: &Connection, input: &OpenSegmentInput) -> rusqlite::Re
     conn.execute(
         "INSERT INTO segments (id, startAt, endAt, processName, title, note, todoId, kind)
          VALUES (?1, ?2, NULL, ?3, ?4, '', ?5, ?6)",
-        params![id, start_at, input.process_name, input.title, todo_id, kind.as_db_str()],
+        params![
+            id,
+            start_at,
+            input.process_name,
+            input.title,
+            todo_id,
+            kind.as_db_str()
+        ],
     )?;
     Ok(Segment {
         id,
@@ -603,7 +610,10 @@ mod tests {
         };
         let json = serde_json::to_value(&s).unwrap();
         assert_eq!(json.get("kind").and_then(|v| v.as_str()), Some("idle"));
-        assert_eq!(json.get("startAt").and_then(|v| v.as_str()), Some("2026-08-03T10:00:00.000Z"));
+        assert_eq!(
+            json.get("startAt").and_then(|v| v.as_str()),
+            Some("2026-08-03T10:00:00.000Z")
+        );
         assert!(json.get("todoId").map(|v| v.is_null()).unwrap_or(true));
     }
 
@@ -611,9 +621,11 @@ mod tests {
     fn segment_patch_deserializes_three_states() {
         let only_note: SegmentPatch = serde_json::from_str(r#"{"note":"x"}"#).unwrap();
         assert!(only_note.todo_id.is_none());
-        let note_and_null: SegmentPatch = serde_json::from_str(r#"{"note":"x","todoId":null}"#).unwrap();
+        let note_and_null: SegmentPatch =
+            serde_json::from_str(r#"{"note":"x","todoId":null}"#).unwrap();
         assert_eq!(note_and_null.todo_id, Some(None));
-        let note_and_val: SegmentPatch = serde_json::from_str(r#"{"note":"x","todoId":"t"}"#).unwrap();
+        let note_and_val: SegmentPatch =
+            serde_json::from_str(r#"{"note":"x","todoId":"t"}"#).unwrap();
         assert_eq!(note_and_val.todo_id, Some(Some("t".into())));
         // 空串按 TS 语义归为置空(置 NULL)。
         let empty_str: SegmentPatch = serde_json::from_str(r#"{"todoId":""}"#).unwrap();
@@ -702,7 +714,9 @@ mod tests {
     fn start_tracking_opens_new_and_closes_previous_on_each_foreground() {
         let (conn, ca) = make_local();
         // 关闭合并(阈值 0),验证原始「逐事件关旧开新」语义。
-        with_conn(&conn, |c| settings::set(c, settings::KEY_MIN_SEGMENT_SEC, "0").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_MIN_SEGMENT_SEC, "0").unwrap()
+        });
         let hook = FakeHook::new();
         let mut emit = hook.clone();
         let hook = start_tracking(hook, ca.clone());
@@ -722,7 +736,9 @@ mod tests {
     #[test]
     fn namechange_for_current_hwnd_updates_title_via_close_open() {
         let (conn, ca) = make_local();
-        with_conn(&conn, |c| settings::set(c, settings::KEY_MIN_SEGMENT_SEC, "0").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_MIN_SEGMENT_SEC, "0").unwrap()
+        });
         let hook = FakeHook::new();
         let mut emit = hook.clone();
         let _hook = start_tracking(hook, ca.clone());
@@ -758,7 +774,9 @@ mod tests {
     fn foreground_events_within_debounce_merge_into_one_segment() {
         let (conn, ca) = make_local();
         // 阈值设大,使紧邻的两次前台切换必然短于阈值 → 合并为一段。
-        with_conn(&conn, |c| settings::set(c, settings::KEY_MIN_SEGMENT_SEC, "3600").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_MIN_SEGMENT_SEC, "3600").unwrap()
+        });
         let hook = FakeHook::new();
         let mut emit = hook.clone();
         let _hook = start_tracking(hook, ca.clone());
@@ -801,7 +819,10 @@ mod tests {
         assert_eq!(rows.len(), 2);
         let idle = rows.iter().find(|r| r.kind == SegmentKind::Idle).unwrap();
         assert!(idle.end_at.is_some());
-        let act = rows.iter().find(|r| r.kind == SegmentKind::Activity).unwrap();
+        let act = rows
+            .iter()
+            .find(|r| r.kind == SegmentKind::Activity)
+            .unwrap();
         assert_eq!(act.process_name, "b.exe");
         assert!(act.end_at.is_none());
     }

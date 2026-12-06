@@ -136,7 +136,8 @@ impl Tracker {
 
     /// 读 `idleThresholdSec`,有限且 >0 用之,否则默认 300。逐字对齐 TS `threshold()`。
     pub fn threshold<C: ConnAccess>(&self, conn: &C) -> u64 {
-        let raw = conn.lock_conn(|c| settings::get_with_default(c, settings::KEY_IDLE_THRESHOLD_SEC));
+        let raw =
+            conn.lock_conn(|c| settings::get_with_default(c, settings::KEY_IDLE_THRESHOLD_SEC));
         raw.parse::<u64>()
             .ok()
             .filter(|&n| n > 0)
@@ -229,12 +230,7 @@ impl Tracker {
 
     /// 翻译 TS `setOffWork(on)`。on && !offWork → 关开放段 + 置 offWork + 清 wasIdle;
     /// !on && offWork → 仅清 offWork。
-    pub fn set_off_work<C: ConnAccess>(
-        &self,
-        conn: &C,
-        _deps: &mut impl TrackerDeps,
-        on: bool,
-    ) {
+    pub fn set_off_work<C: ConnAccess>(&self, conn: &C, _deps: &mut impl TrackerDeps, on: bool) {
         let mut st = self.state.lock().expect("state poisoned");
         // 活动记录关闭时「下班」入口已隐藏/禁用;此处防御性忽略,避免写入关段。
         if !st.enabled {
@@ -397,7 +393,7 @@ mod tests {
         }
     }
     impl HookNotifier for FakeHook {
-fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
+        fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
             *self.cb.lock().unwrap() = Some(cb);
         }
         fn stop(&mut self) {
@@ -427,7 +423,9 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
     fn opens_an_idle_segment_when_idle_crosses_threshold() {
         let (conn, ca) = make();
         let mut deps = FakeDeps::new();
-        with_conn(&conn, |c| settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap()
+        });
         let t = Tracker::new();
         t.start(&mut deps);
         deps.set_idle(12);
@@ -445,16 +443,15 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
     fn closes_the_idle_segment_when_idle_returns_to_0() {
         let (conn, ca) = make();
         let mut deps = FakeDeps::new();
-        with_conn(&conn, |c| settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap()
+        });
         let t = Tracker::new();
         t.start(&mut deps);
         deps.set_idle(12);
         deps.advance(12_000);
         t.poll(&*ca, &mut deps);
-        assert_eq!(
-            with_conn(&conn, |c| segment::list_all(c).unwrap()).len(),
-            1
-        );
+        assert_eq!(with_conn(&conn, |c| segment::list_all(c).unwrap()).len(), 1);
         deps.set_idle(0);
         deps.advance(5_000);
         t.poll(&*ca, &mut deps);
@@ -472,10 +469,7 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
         t.start(&mut deps);
         t.on_power(&*ca, &mut deps, PowerEvent::SessionLock);
         t.on_power(&*ca, &mut deps, PowerEvent::Suspend);
-        assert_eq!(
-            with_conn(&conn, |c| segment::list_all(c).unwrap()).len(),
-            0
-        );
+        assert_eq!(with_conn(&conn, |c| segment::list_all(c).unwrap()).len(), 0);
     }
 
     // ④setOffWork(true) 关开放段 + gated foreground 清 offWork。
@@ -512,17 +506,16 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
     fn idle_poll_during_off_work_writes_nothing() {
         let (conn, ca) = make();
         let mut deps = FakeDeps::new();
-        with_conn(&conn, |c| settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap()
+        });
         let t = Tracker::new();
         t.start(&mut deps);
         t.set_off_work(&*ca, &mut deps, true);
         deps.set_idle(60);
         deps.advance(60_000);
         t.poll(&*ca, &mut deps);
-        assert_eq!(
-            with_conn(&conn, |c| segment::list_all(c).unwrap()).len(),
-            0
-        );
+        assert_eq!(with_conn(&conn, |c| segment::list_all(c).unwrap()).len(), 0);
         deps.set_idle(0);
         t.poll(&*ca, &mut deps);
         assert!(!t.get_off_work());
@@ -576,7 +569,9 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
     fn returning_from_idle_via_foreground_keeps_next_activity_open() {
         let (conn, ca) = make();
         let mut deps = FakeDeps::new();
-        with_conn(&conn, |c| settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap()
+        });
         let t = Tracker::new();
         let hook = FakeHook::new();
         let mut emit = hook.clone();
@@ -621,7 +616,10 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
         let rows = with_conn(&conn, |c| segment::list_all(c).unwrap());
         assert_eq!(rows.len(), 2);
         let idle_seg = rows.iter().find(|r| r.kind == SegmentKind::Idle).unwrap();
-        let act_seg = rows.iter().find(|r| r.kind == SegmentKind::Activity).unwrap();
+        let act_seg = rows
+            .iter()
+            .find(|r| r.kind == SegmentKind::Activity)
+            .unwrap();
         assert!(idle_seg.end_at.is_some());
         assert!(act_seg.end_at.is_none());
         // 3) 下一 poll,active(idle 0):新 activity 段保持开放。
@@ -642,7 +640,9 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
     fn disabled_activity_ignores_poll_and_foreground() {
         let (conn, ca) = make();
         let mut deps = FakeDeps::new();
-        with_conn(&conn, |c| settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap()
+        });
         let t = Tracker::new();
         let hook = FakeHook::new();
         let mut emit = hook.clone();
@@ -664,10 +664,7 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
             title: "A".into(),
         });
         assert!(!*received.lock().unwrap());
-        assert_eq!(
-            with_conn(&conn, |c| segment::list_all(c).unwrap()).len(),
-            0
-        );
+        assert_eq!(with_conn(&conn, |c| segment::list_all(c).unwrap()).len(), 0);
     }
 
     // ⑨关闭活动记录时立即关闭开放段。
@@ -702,14 +699,15 @@ fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
     fn reenabling_clamps_idle_start_to_enable_time() {
         let (conn, ca) = make();
         let mut deps = FakeDeps::new();
-        with_conn(&conn, |c| settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap());
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_IDLE_THRESHOLD_SEC, "10").unwrap()
+        });
         let t = Tracker::new();
         t.start(&mut deps);
         t.set_enabled(&*ca, &mut deps, false);
         deps.advance(3_600_000);
         t.set_enabled(&*ca, &mut deps, true);
-        let expected_start =
-            crate::time::iso_utc_z_millis(deps.now_local().with_timezone(&Utc));
+        let expected_start = crate::time::iso_utc_z_millis(deps.now_local().with_timezone(&Utc));
         deps.set_idle(60);
         t.poll(&*ca, &mut deps);
         let rows = with_conn(&conn, |c| segment::list_all(c).unwrap());

@@ -15,9 +15,8 @@ pub fn update_todo_labels(
         "DELETE FROM todo_labels WHERE todoId = ?1",
         params![todo_id],
     )?;
-    let mut stmt = conn.prepare(
-        "INSERT OR IGNORE INTO todo_labels (todoId, label) VALUES (?1, ?2)",
-    )?;
+    let mut stmt =
+        conn.prepare("INSERT OR IGNORE INTO todo_labels (todoId, label) VALUES (?1, ?2)")?;
     for label in labels {
         stmt.execute(params![todo_id, label])?;
     }
@@ -47,9 +46,8 @@ pub fn update_journal_labels(
         "DELETE FROM journal_labels WHERE journalId = ?1",
         params![journal_id],
     )?;
-    let mut stmt = conn.prepare(
-        "INSERT OR IGNORE INTO journal_labels (journalId, label) VALUES (?1, ?2)",
-    )?;
+    let mut stmt =
+        conn.prepare("INSERT OR IGNORE INTO journal_labels (journalId, label) VALUES (?1, ?2)")?;
     for label in labels {
         stmt.execute(params![journal_id, label])?;
     }
@@ -94,7 +92,13 @@ mod tests {
         conn.execute(
             "INSERT INTO journal_entries (id, title, body, date, createdAt, updatedAt, deletedAt)
              VALUES (?1, NULL, ?2, ?3, ?4, ?5, NULL)",
-            params![id, "body", "2026-08-04", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"],
+            params![
+                id,
+                "body",
+                "2026-08-04",
+                "2026-01-01T00:00:00Z",
+                "2026-01-01T00:00:00Z"
+            ],
         )
         .unwrap();
     }
@@ -104,7 +108,10 @@ mod tests {
         let conn = make();
         insert_todo(&conn, "t1");
         update_todo_labels(&conn, "t1", &["work".to_string(), "home".to_string()]).unwrap();
-        assert_eq!(labels_for_todo(&conn, "t1"), vec!["home".to_string(), "work".to_string()]);
+        assert_eq!(
+            labels_for_todo(&conn, "t1"),
+            vec!["home".to_string(), "work".to_string()]
+        );
     }
 
     #[test]

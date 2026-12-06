@@ -63,7 +63,11 @@ pub struct UpdateManifest {
 
 /// 更新状态机。`update://status` 事件与托盘菜单项均以本类型为内容源。
 #[derive(Debug, Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum UpdateState {
     Idle,
     DevBuild,
@@ -87,7 +91,11 @@ pub fn sha256_hex(data: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(data);
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// 是否有更新:本地 SHA 为 None(开发构建)恒 false;否则做不等比较(nightly 单向前进)。
@@ -179,7 +187,10 @@ static UPDATE_STATE: Mutex<UpdateState> = Mutex::new(UpdateState::Idle);
 static APPLY_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 pub fn get_state() -> UpdateState {
-    UPDATE_STATE.lock().expect("update state mutex poisoned").clone()
+    UPDATE_STATE
+        .lock()
+        .expect("update state mutex poisoned")
+        .clone()
 }
 
 /// 状态变更的唯出口:写状态 → 广播 `update://status` → 原地刷新托盘菜单项。
@@ -217,7 +228,11 @@ pub fn append_log(stage: &str, msg: &str) {
     }
     let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     let line = format_log_line(&ts, stage, msg) + "\n";
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
         let _ = std::io::Write::write_all(&mut f, line.as_bytes());
     }
 }
@@ -571,7 +586,9 @@ fn download_exe(
             }
         }
     }
-    target.flush().map_err(|e| format!("写入临时文件失败: {e}"))?;
+    target
+        .flush()
+        .map_err(|e| format!("写入临时文件失败: {e}"))?;
     Ok(())
 }
 
@@ -612,7 +629,11 @@ fn sha256_stream(mut r: impl std::io::Read) -> std::io::Result<String> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 // ---- 自动检查线程(仿 idle poll 线程模式,分片睡眠响应退出标志) ----
@@ -660,7 +681,9 @@ pub fn start_update_check_system(app: &AppHandle) {
             }
         })
         .expect("failed to spawn update check thread");
-    *UPDATE_CHECK_THREAD.lock().expect("update check mutex poisoned") = Some(handle);
+    *UPDATE_CHECK_THREAD
+        .lock()
+        .expect("update check mutex poisoned") = Some(handle);
 }
 
 /// 停止自动检查线程(`RunEvent::ExitRequested` 中调用):先置标志,再做**有界** join ——
@@ -670,7 +693,11 @@ pub fn start_update_check_system(app: &AppHandle) {
 pub fn stop_update_check_system() {
     use std::time::Instant;
     UPDATE_CHECK_STOP.store(true, Ordering::SeqCst);
-    let Some(join) = UPDATE_CHECK_THREAD.lock().expect("update check mutex poisoned").take() else {
+    let Some(join) = UPDATE_CHECK_THREAD
+        .lock()
+        .expect("update check mutex poisoned")
+        .take()
+    else {
         return;
     };
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -759,17 +786,24 @@ mod tests {
             tray_update_label(&UpdateState::Downloading { progress: 42 }),
             "下载更新 42%"
         );
-        assert_eq!(tray_update_label(&UpdateState::Failed { reason: "x".into() }), "更新失败");
+        assert_eq!(
+            tray_update_label(&UpdateState::Failed { reason: "x".into() }),
+            "更新失败"
+        );
 
         assert!(tray_update_enabled(&UpdateState::Available {
             sha: "a".into(),
             built_at: "2026-08-25".into(),
         }));
         assert!(!tray_update_enabled(&UpdateState::Idle));
-        assert!(!tray_update_enabled(&UpdateState::Downloading { progress: 10 }));
+        assert!(!tray_update_enabled(&UpdateState::Downloading {
+            progress: 10
+        }));
         assert!(!tray_update_enabled(&UpdateState::DevBuild));
         // Failed 可点击:托盘直达设置页查看具体原因(本需求的排查入口)。
-        assert!(tray_update_enabled(&UpdateState::Failed { reason: "x".into() }));
+        assert!(tray_update_enabled(&UpdateState::Failed {
+            reason: "x".into()
+        }));
     }
 
     #[test]
@@ -893,10 +927,16 @@ mod tests {
                 "available",
             ),
             (UpdateState::Downloading { progress: 42 }, "downloading"),
-            (UpdateState::Failed { reason: "网络错误".into() }, "failed"),
+            (
+                UpdateState::Failed {
+                    reason: "网络错误".into(),
+                },
+                "failed",
+            ),
         ];
         for (state, tag) in cases {
-            let actual: Value = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+            let actual: Value =
+                serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
             let expected: Value =
                 serde_json::from_str(fx["states"][tag].as_str().unwrap()).unwrap();
             assert_eq!(actual, expected, "UpdateState::{tag} 与夹具不一致");
@@ -907,7 +947,8 @@ mod tests {
             dev_build: false,
             last_check: Some("2026-08-25T03:00:00.000Z".into()),
         };
-        let actual: Value = serde_json::from_str(&serde_json::to_string(&version).unwrap()).unwrap();
+        let actual: Value =
+            serde_json::from_str(&serde_json::to_string(&version).unwrap()).unwrap();
         let expected: Value = serde_json::from_str(fx["version"].as_str().unwrap()).unwrap();
         assert_eq!(actual, expected, "UpdateVersion 与夹具不一致");
 

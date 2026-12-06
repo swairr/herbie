@@ -55,5 +55,10 @@ export function exportJournalMarkdown(day: string, entries: JournalEntry[]): str
     lines.push(...renderEntry(e))
     lines.push('')
   }
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n'
+  return (
+    lines
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trimEnd() + '\n'
+  )
 }

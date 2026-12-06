@@ -39,9 +39,7 @@ describe('exportMarkdown', () => {
   })
 
   it('indents multi-line detail by 4 spaces', () => {
-    const out = exportMarkdown([
-      make({ id: 'm', title: 'Multi', detail: 'line1\nline2' })
-    ])
+    const out = exportMarkdown([make({ id: 'm', title: 'Multi', detail: 'line1\nline2' })])
     expect(out).toContain('    line1')
     expect(out).toContain('    line2')
   })
@@ -53,7 +51,9 @@ describe('exportMarkdown', () => {
   })
 
   it('excludes soft-deleted todos', () => {
-    const out = exportMarkdown([make({ id: 'del', title: 'X', deletedAt: '2026-08-03T00:00:00+08:00' })])
+    const out = exportMarkdown([
+      make({ id: 'del', title: 'X', deletedAt: '2026-08-03T00:00:00+08:00' })
+    ])
     expect(out).not.toContain('id:del')
   })
 

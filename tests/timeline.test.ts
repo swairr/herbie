@@ -135,11 +135,7 @@ describe('aggregateDaySegments', () => {
   })
 
   it('clamps a segment that ends at the next local midnight to 24:00', () => {
-    const out = aggregateDaySegments(
-      [segment(at('23:30'), at('00:00', '2026-11-10'))],
-      {},
-      DAY
-    )
+    const out = aggregateDaySegments([segment(at('23:30'), at('00:00', '2026-11-10'))], {}, DAY)
     expect(out[0].startMin).toBe(1410)
     expect(out[0].endMin).toBe(1440)
   })

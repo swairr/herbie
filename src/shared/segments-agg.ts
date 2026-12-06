@@ -31,7 +31,7 @@ export function aggregateByTodo(
   const UNASSIGNED = '(未关联)'
   for (const s of segments) {
     const id = s.todoId ?? ''
-    const label = id ? todoTitles[id] ?? '(已删除)' : UNASSIGNED
+    const label = id ? (todoTitles[id] ?? '(已删除)') : UNASSIGNED
     const key = id || UNASSIGNED
     const acc = map.get(key) ?? { label, ms: 0 }
     acc.label = label

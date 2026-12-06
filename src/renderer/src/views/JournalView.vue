@@ -68,10 +68,9 @@ async function doExport(): Promise<void> {
   exporting.value = true
   const res = await window.api.journal.export(day.value)
   exporting.value = false
-  lastExport.value = res.ok ? res.path ?? '' : `失败：${res.error ?? ''}`
+  lastExport.value = res.ok ? (res.path ?? '') : `失败：${res.error ?? ''}`
   setTimeout(() => (lastExport.value = null), 3000)
 }
-
 
 function onSaved(): void {
   void refresh()
@@ -98,16 +97,21 @@ onMounted(refresh)
       <button @click="shiftDay(-1)">‹</button>
       <input type="date" :value="day" @change="onDayInput" />
       <button @click="shiftDay(1)">›</button>
-      <button class="ghost" @click="(() => { day = todayLocal(); void refresh() })">今天</button>
+      <button
+        class="ghost"
+        @click="
+          () => {
+            day = todayLocal()
+            void refresh()
+          }
+        "
+      >
+        今天
+      </button>
     </section>
 
     <section class="entries">
-      <article
-        v-for="e in entries"
-        :key="e.id"
-        class="entry"
-        @click="openEdit(e)"
-      >
+      <article v-for="e in entries" :key="e.id" class="entry" @click="openEdit(e)">
         <div class="entry-head">
           <span class="entry-title">
             <span v-if="e.time" class="entry-time">{{ e.time }}</span>

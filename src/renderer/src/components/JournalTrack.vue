@@ -32,7 +32,7 @@ const positioned = computed(() =>
 function head(e: JournalEntry): string {
   if (e.title && e.title.trim()) return e.title.trim()
   const idx = e.body.indexOf('\n')
-  return ((idx === -1 ? e.body : e.body.slice(0, idx)).trim() || '(无内容)')
+  return (idx === -1 ? e.body : e.body.slice(0, idx)).trim() || '(无内容)'
 }
 </script>
 

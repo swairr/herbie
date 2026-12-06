@@ -19,9 +19,7 @@ fn url_re() -> &'static Regex {
 }
 
 fn label_re() -> &'static Regex {
-    LABEL_RE.get_or_init(|| {
-        Regex::new(r"#([\p{L}\p{N}_-]{1,60})").expect("invalid label regex")
-    })
+    LABEL_RE.get_or_init(|| Regex::new(r"#([\p{L}\p{N}_-]{1,60})").expect("invalid label regex"))
 }
 
 /// 解析 detail 文本中的 #tag,逐行翻译自 `src/shared/labels.ts` 的 `parseLabels`:
@@ -103,7 +101,10 @@ mod tests {
     #[test]
     fn skips_url_hash_when_url_is_adjacent_to_cjk_text() {
         // JS `\b` 是 ASCII 词边界:紧贴中文的 URL 也应被识别,片段 #tag 不得入库。
-        assert_eq!(parse_labels("查https://example.com/p#sec"), Vec::<String>::new());
+        assert_eq!(
+            parse_labels("查https://example.com/p#sec"),
+            Vec::<String>::new()
+        );
         assert_eq!(
             parse_labels("中文https://a.io/x#y 和 #keep"),
             vec!["keep".to_string()]

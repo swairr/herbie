@@ -10,13 +10,7 @@ import {
   SNAP_MINUTES
 } from '@shared/schedule'
 import { stableHue } from '@shared/timeline'
-import {
-  heightFor,
-  hueVar,
-  laneStyle,
-  planActualLabel,
-  topFor
-} from '../timeline-geometry'
+import { heightFor, hueVar, laneStyle, planActualLabel, topFor } from '../timeline-geometry'
 import PlanDraft from './PlanDraft.vue'
 
 // 计划轨:待办的时间块,保留原有的拖拽 / 缩放 / 完成 / 超期样式。

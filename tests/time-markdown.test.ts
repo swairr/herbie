@@ -28,9 +28,27 @@ describe('exportTimeMarkdown', () => {
     const out = exportTimeMarkdown(
       '2026-08-03',
       [
-        mk({ id: 'a', processName: 'code.exe', todoId: 't1', startAt: '2026-08-03T09:00:00', endAt: '2026-08-03T10:00:00' }),
-        mk({ id: 'b', processName: 'code.exe', todoId: 't1', startAt: '2026-08-03T10:00:00', endAt: '2026-08-03T10:30:00' }),
-        mk({ id: 'c', processName: 'browser.exe', todoId: null, startAt: '2026-08-03T11:00:00', endAt: '2026-08-03T11:15:00' })
+        mk({
+          id: 'a',
+          processName: 'code.exe',
+          todoId: 't1',
+          startAt: '2026-08-03T09:00:00',
+          endAt: '2026-08-03T10:00:00'
+        }),
+        mk({
+          id: 'b',
+          processName: 'code.exe',
+          todoId: 't1',
+          startAt: '2026-08-03T10:00:00',
+          endAt: '2026-08-03T10:30:00'
+        }),
+        mk({
+          id: 'c',
+          processName: 'browser.exe',
+          todoId: null,
+          startAt: '2026-08-03T11:00:00',
+          endAt: '2026-08-03T11:15:00'
+        })
       ],
       { t1: 'Write plan' }
     )
@@ -41,13 +59,24 @@ describe('exportTimeMarkdown', () => {
   })
 
   it('excludes idle from process ranking but shows idle total line', () => {
-    const out = exportTimeMarkdown(
-      '2026-08-03',
-      [
-        mk({ id: 'i', kind: 'idle', processName: '[idle]', title: '', todoId: null, startAt: '2026-08-03T12:00:00', endAt: '2026-08-03T12:30:00' }),
-        mk({ id: 'a', processName: 'app.exe', todoId: null, startAt: '2026-08-03T13:00:00', endAt: '2026-08-03T13:10:00' })
-      ]
-    )
+    const out = exportTimeMarkdown('2026-08-03', [
+      mk({
+        id: 'i',
+        kind: 'idle',
+        processName: '[idle]',
+        title: '',
+        todoId: null,
+        startAt: '2026-08-03T12:00:00',
+        endAt: '2026-08-03T12:30:00'
+      }),
+      mk({
+        id: 'a',
+        processName: 'app.exe',
+        todoId: null,
+        startAt: '2026-08-03T13:00:00',
+        endAt: '2026-08-03T13:10:00'
+      })
+    ])
     expect(out).toContain('空闲合计')
     expect(out).toMatch(/空闲合计：\S+/)
     // [idle] must not appear in the process ranking table (only app.exe)
@@ -56,10 +85,9 @@ describe('exportTimeMarkdown', () => {
   })
 
   it('prefers note over processName/title in the segment listing', () => {
-    const out = exportTimeMarkdown(
-      '2026-08-03',
-      [mk({ note: '聚焦写作', title: 'Doc', processName: 'x.exe' })]
-    )
+    const out = exportTimeMarkdown('2026-08-03', [
+      mk({ note: '聚焦写作', title: 'Doc', processName: 'x.exe' })
+    ])
     const listing = out.split('## 片段清单')[1]
     expect(listing).toContain('聚焦写作')
     expect(listing).not.toContain('Doc')

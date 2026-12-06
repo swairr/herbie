@@ -1,0 +1,15 @@
+node_modules/
+dist/
+out/
+release/
+coverage/
+src-tauri/target/
+src-tauri/gen/
+
+# 锁文件由各自工具生成,不参与格式化
+pnpm-lock.yaml
+Cargo.lock
+
+# 本地规划工作产物(见 .gitignore)
+.kilo/
+.preview-shots/

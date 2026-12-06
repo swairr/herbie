@@ -20,8 +20,5 @@
     "resolveJsonModule": true,
     "jsx": "preserve"
   },
-  "include": [
-    "src/renderer/**/*",
-    "src/shared/**/*"
-  ]
+  "include": ["src/renderer/**/*", "src/shared/**/*"]
 }

@@ -65,7 +65,7 @@ export const UPDATE_SETTINGS_KEYS = [
   'updateSkipCertCheck',
   'updateNotifiedSha',
   'lastUpdateCheck',
-  'lastUpdateError',
+  'lastUpdateError'
 ] as const
 
 export interface ExportResult {

@@ -251,7 +251,7 @@ async function doExport(): Promise<void> {
   exporting.value = true
   const res = await window.api.export.exportMarkdown()
   exporting.value = false
-  lastExport.value = res.ok ? res.path ?? '' : `失败：${res.error ?? ''}`
+  lastExport.value = res.ok ? (res.path ?? '') : `失败：${res.error ?? ''}`
   setTimeout(() => (lastExport.value = null), 3000)
 }
 
@@ -262,15 +262,12 @@ async function loadOffWork(): Promise<void> {
 
 // 活动记录关闭时入口整体隐藏;开启时平台必然支持追踪。
 const offWorkButtonText = computed(() => (offWork.value ? '下班中' : '上班中'))
-const offWorkTitle = computed(() =>
-  offWork.value ? '点击恢复记录' : '点击进入下班（停止记录）'
-)
+const offWorkTitle = computed(() => (offWork.value ? '点击恢复记录' : '点击进入下班（停止记录）'))
 
 async function toggleOffWork(): Promise<void> {
   const state = await window.api.tracker.setOffWork(!offWork.value)
   offWork.value = state.offWork
 }
-
 
 onMounted(async () => {
   await refresh()
@@ -375,7 +372,8 @@ onBeforeUnmount(() => {
             @click.stop
             @dragstart="onDragStart(t, $event)"
             @dragend="onDragEnd"
-          >⠿</span>
+            >⠿</span
+          >
           <input class="check" type="checkbox" :checked="false" @click.stop="toggleDone(t, true)" />
           <div class="title-area">
             <div class="title">{{ t.title }}</div>
@@ -394,7 +392,12 @@ onBeforeUnmount(() => {
 
         <div v-if="expanded.has(t.id)" class="edit" @click.stop>
           <input v-model="editing[t.id]!.title" spellcheck="false" placeholder="标题" />
-          <textarea v-model="editing[t.id]!.detail" spellcheck="false" rows="4" placeholder="详情，#标签 自动识别"></textarea>
+          <textarea
+            v-model="editing[t.id]!.detail"
+            spellcheck="false"
+            rows="4"
+            placeholder="详情，#标签 自动识别"
+          ></textarea>
           <div class="plan-edit" @click.stop>
             <span class="plan-text">计划：{{ t.plannedDate ? planLabel(t) : '未安排' }}</span>
             <button class="ghost sm" @click="openSchedule(t)">
@@ -402,7 +405,9 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div class="edit-actions">
-            <span v-if="labelList(t).length" class="hint">将解析标签：{{ labelList(t).join(', ') }}</span>
+            <span v-if="labelList(t).length" class="hint"
+              >将解析标签：{{ labelList(t).join(', ') }}</span
+            >
             <div>
               <button class="ghost" @click="expand(t)">取消</button>
               <button class="primary" @click="save(t)">保存</button>
@@ -421,12 +426,7 @@ onBeforeUnmount(() => {
         <div v-show="doneOpen">
           <article v-for="t in grouped.done" :key="t.id" class="item done">
             <div class="row">
-              <input
-                class="check"
-                type="checkbox"
-                :checked="true"
-                @click="toggleDone(t, false)"
-              />
+              <input class="check" type="checkbox" :checked="true" @click="toggleDone(t, false)" />
               <div class="title-area">
                 <div class="title strokethrough">{{ t.title }}</div>
               </div>

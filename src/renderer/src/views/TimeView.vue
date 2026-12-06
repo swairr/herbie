@@ -68,10 +68,9 @@ async function doExport(): Promise<void> {
   exporting.value = true
   const res = await window.api.time.export(day.value)
   exporting.value = false
-  lastExport.value = res.ok ? res.path ?? '' : `失败：${res.error ?? ''}`
+  lastExport.value = res.ok ? (res.path ?? '') : `失败：${res.error ?? ''}`
   setTimeout(() => (lastExport.value = null), 3000)
 }
-
 
 function onSaved(): void {
   void refresh()
@@ -97,33 +96,59 @@ onMounted(refresh)
       <button @click="shiftDay(-1)">‹</button>
       <input type="date" :value="day" @change="onDayInput" />
       <button @click="shiftDay(1)">›</button>
-      <button class="ghost" @click="(() => { day = todayLocal(); void refresh() })">今天</button>
+      <button
+        class="ghost"
+        @click="
+          () => {
+            day = todayLocal()
+            void refresh()
+          }
+        "
+      >
+        今天
+      </button>
     </section>
 
     <section class="cards">
       <div class="card">
         <h2>进程时长</h2>
         <table>
-          <thead><tr><th>进程</th><th class="num">时长</th></tr></thead>
+          <thead>
+            <tr>
+              <th>进程</th>
+              <th class="num">时长</th>
+            </tr>
+          </thead>
           <tbody>
             <tr v-for="r in procRows" :key="r.key">
               <td class="proc">{{ r.label }}</td>
               <td class="num">{{ formatDuration(r.ms) }}</td>
             </tr>
-            <tr v-if="procRows.length === 0"><td class="muted">(无)</td><td></td></tr>
+            <tr v-if="procRows.length === 0">
+              <td class="muted">(无)</td>
+              <td></td>
+            </tr>
           </tbody>
         </table>
       </div>
       <div class="card">
         <h2>Todo 时长</h2>
         <table>
-          <thead><tr><th>Todo</th><th class="num">时长</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Todo</th>
+              <th class="num">时长</th>
+            </tr>
+          </thead>
           <tbody>
             <tr v-for="r in todoRows" :key="r.key">
               <td>{{ r.label }}</td>
               <td class="num">{{ formatDuration(r.ms) }}</td>
             </tr>
-            <tr v-if="todoRows.length === 0"><td class="muted">(无)</td><td></td></tr>
+            <tr v-if="todoRows.length === 0">
+              <td class="muted">(无)</td>
+              <td></td>
+            </tr>
           </tbody>
         </table>
       </div>

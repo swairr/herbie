@@ -133,9 +133,7 @@ export function aggregateDaySegments(
     startMin: minuteInDay(d.startAt, day),
     endMin: minuteInDay(d.endAt, day)
   }))
-  const laidOut = layoutRanges(
-    drafts.map((d, i) => ({ draft: d, ...ranges[i] }))
-  )
+  const laidOut = layoutRanges(drafts.map((d, i) => ({ draft: d, ...ranges[i] })))
   return laidOut.map(({ draft, startMin, endMin, lane, lanes }, index) => ({
     id: `${draft.key}#${index}`,
     key: draft.key,
@@ -155,7 +153,10 @@ export function aggregateDaySegments(
 }
 
 /** 每个待办当天的实际时长(含关联到该待办的空闲片段)。 */
-export function actualMsByTodo(segments: Segment[], now: Date = new Date()): Record<string, number> {
+export function actualMsByTodo(
+  segments: Segment[],
+  now: Date = new Date()
+): Record<string, number> {
   const out: Record<string, number> = {}
   for (const s of segments) {
     if (!s.todoId) continue

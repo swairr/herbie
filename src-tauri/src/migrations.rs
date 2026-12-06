@@ -19,12 +19,30 @@ struct Migration {
 }
 
 const MIGRATIONS: [Migration; 6] = [
-    Migration { version: 1, sql: SQL_0001 },
-    Migration { version: 2, sql: SQL_0002 },
-    Migration { version: 3, sql: SQL_0003 },
-    Migration { version: 4, sql: SQL_0004 },
-    Migration { version: 5, sql: SQL_0005 },
-    Migration { version: 6, sql: SQL_0006 },
+    Migration {
+        version: 1,
+        sql: SQL_0001,
+    },
+    Migration {
+        version: 2,
+        sql: SQL_0002,
+    },
+    Migration {
+        version: 3,
+        sql: SQL_0003,
+    },
+    Migration {
+        version: 4,
+        sql: SQL_0004,
+    },
+    Migration {
+        version: 5,
+        sql: SQL_0005,
+    },
+    Migration {
+        version: 6,
+        sql: SQL_0006,
+    },
 ];
 
 /// 在给定连接上执行所有未应用的迁移,返回最后应用的版本号。
@@ -94,7 +112,10 @@ mod tests {
         run_migrations(&mut conn).unwrap();
         let names = table_names(&conn);
         for expected in ["todos", "todo_labels", "settings", "migrations"] {
-            assert!(names.contains(&expected.to_string()), "missing table {expected}: {names:?}");
+            assert!(
+                names.contains(&expected.to_string()),
+                "missing table {expected}: {names:?}"
+            );
         }
     }
 
@@ -103,7 +124,11 @@ mod tests {
         let mut conn = make();
         run_migrations(&mut conn).unwrap();
         let v: i64 = conn
-            .query_row("SELECT version FROM migrations WHERE version = 1", [], |r| r.get(0))
+            .query_row(
+                "SELECT version FROM migrations WHERE version = 1",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(v, 1);
     }
@@ -113,8 +138,14 @@ mod tests {
         let mut conn = make();
         run_migrations(&mut conn).unwrap();
         run_migrations(&mut conn).expect("rerun should not error");
-        let mut stmt = conn.prepare("SELECT version FROM migrations ORDER BY version").unwrap();
-        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        let mut stmt = conn
+            .prepare("SELECT version FROM migrations ORDER BY version")
+            .unwrap();
+        let rows: Vec<i64> = stmt
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
         assert_eq!(rows.len(), 6);
         assert_eq!(rows[0], 1);
         assert_eq!(rows[1], 2);
@@ -131,7 +162,11 @@ mod tests {
         let names = table_names(&conn);
         assert!(names.contains(&"segments".to_string()));
         let v: i64 = conn
-            .query_row("SELECT version FROM migrations WHERE version = 2", [], |r| r.get(0))
+            .query_row(
+                "SELECT version FROM migrations WHERE version = 2",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(v, 2);
     }
@@ -150,13 +185,22 @@ mod tests {
         conn.execute(
             "INSERT INTO segments (id, startAt, endAt, processName, title, note, todoId, kind)
              VALUES (?1, ?2, NULL, ?3, ?4, ?5, NULL, ?6)",
-            params!["seg1", "2026-08-03T10:00:00Z", "app.exe", "Title", "", "activity"],
+            params![
+                "seg1",
+                "2026-08-03T10:00:00Z",
+                "app.exe",
+                "Title",
+                "",
+                "activity"
+            ],
         )
         .unwrap();
         let (end_at, kind, process_name): (Option<String>, String, String) = conn
-            .query_row("SELECT endAt, kind, processName FROM segments WHERE id = ?1", params!["seg1"], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })
+            .query_row(
+                "SELECT endAt, kind, processName FROM segments WHERE id = ?1",
+                params!["seg1"],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
             .unwrap();
         assert!(end_at.is_none());
         assert_eq!(kind, "activity");
@@ -179,9 +223,14 @@ mod tests {
             params!["seg1", "2026-08-03T10:00:00Z", "app.exe", "t1"],
         )
         .unwrap();
-        conn.execute("DELETE FROM todos WHERE id = ?1", params!["t1"]).unwrap();
+        conn.execute("DELETE FROM todos WHERE id = ?1", params!["t1"])
+            .unwrap();
         let todo_id: Option<String> = conn
-            .query_row("SELECT todoId FROM segments WHERE id = ?1", params!["seg1"], |r| r.get(0))
+            .query_row(
+                "SELECT todoId FROM segments WHERE id = ?1",
+                params!["seg1"],
+                |r| r.get(0),
+            )
             .unwrap();
         assert!(todo_id.is_none());
     }
@@ -197,7 +246,11 @@ mod tests {
         )
         .unwrap();
         let title: String = conn
-            .query_row("SELECT title FROM todos WHERE id = ?1", params!["id1"], |r| r.get(0))
+            .query_row(
+                "SELECT title FROM todos WHERE id = ?1",
+                params!["id1"],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(title, "t");
     }
@@ -217,7 +270,8 @@ mod tests {
             params!["id1", "work"],
         )
         .unwrap();
-        conn.execute("DELETE FROM todos WHERE id = ?1", params!["id1"]).unwrap();
+        conn.execute("DELETE FROM todos WHERE id = ?1", params!["id1"])
+            .unwrap();
         let n: i64 = conn
             .query_row("SELECT COUNT(*) FROM todo_labels", [], |r| r.get(0))
             .unwrap();
@@ -232,7 +286,11 @@ mod tests {
         assert!(names.contains(&"journal_entries".to_string()));
         assert!(names.contains(&"journal_labels".to_string()));
         let v: i64 = conn
-            .query_row("SELECT version FROM migrations WHERE version = 3", [], |r| r.get(0))
+            .query_row(
+                "SELECT version FROM migrations WHERE version = 3",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(v, 3);
     }
@@ -290,8 +348,12 @@ mod tests {
         .unwrap();
         conn.execute_batch(SQL_0004).unwrap();
         let order = |id: &str| -> f64 {
-            conn.query_row("SELECT sortOrder FROM todos WHERE id = ?1", params![id], |r| r.get(0))
-                .unwrap()
+            conn.query_row(
+                "SELECT sortOrder FROM todos WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .unwrap()
         };
         // 既有展示顺序为 createdAt DESC:new 在顶(1),old 其次(2);已完成不参与。
         assert_eq!(order("new"), 1.0);
@@ -306,7 +368,13 @@ mod tests {
         conn.execute(
             "INSERT INTO journal_entries (id, title, body, date, createdAt, updatedAt, deletedAt)
              VALUES (?1, NULL, ?2, ?3, ?4, ?5, NULL)",
-            params!["j1", "b", "2026-08-04", "2026-08-04T10:00:00Z", "2026-08-04T10:00:00Z"],
+            params![
+                "j1",
+                "b",
+                "2026-08-04",
+                "2026-08-04T10:00:00Z",
+                "2026-08-04T10:00:00Z"
+            ],
         )
         .unwrap();
         conn.execute(
@@ -314,7 +382,8 @@ mod tests {
             params!["j1", "work"],
         )
         .unwrap();
-        conn.execute("DELETE FROM journal_entries WHERE id = ?1", params!["j1"]).unwrap();
+        conn.execute("DELETE FROM journal_entries WHERE id = ?1", params!["j1"])
+            .unwrap();
         let n: i64 = conn
             .query_row("SELECT COUNT(*) FROM journal_labels", [], |r| r.get(0))
             .unwrap();
@@ -326,7 +395,11 @@ mod tests {
         let mut conn = make();
         run_migrations(&mut conn).unwrap();
         let v: i64 = conn
-            .query_row("SELECT version FROM migrations WHERE version = 5", [], |r| r.get(0))
+            .query_row(
+                "SELECT version FROM migrations WHERE version = 5",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(v, 5);
 
@@ -377,13 +450,28 @@ mod tests {
         conn.execute_batch(SQL_0006).unwrap();
 
         let time: Option<String> = conn
-            .query_row("SELECT time FROM journal_entries WHERE id = 'j1'", [], |r| r.get(0))
+            .query_row(
+                "SELECT time FROM journal_entries WHERE id = 'j1'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
-        assert!(time.is_none(), "existing entries keep a NULL time (no backfill)");
+        assert!(
+            time.is_none(),
+            "existing entries keep a NULL time (no backfill)"
+        );
 
-        conn.execute("UPDATE journal_entries SET time = '14:30' WHERE id = 'j1'", []).unwrap();
+        conn.execute(
+            "UPDATE journal_entries SET time = '14:30' WHERE id = 'j1'",
+            [],
+        )
+        .unwrap();
         let time: String = conn
-            .query_row("SELECT time FROM journal_entries WHERE id = 'j1'", [], |r| r.get(0))
+            .query_row(
+                "SELECT time FROM journal_entries WHERE id = 'j1'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(time, "14:30");
     }
@@ -393,7 +481,11 @@ mod tests {
         let mut conn = make();
         run_migrations(&mut conn).unwrap();
         let v: i64 = conn
-            .query_row("SELECT version FROM migrations WHERE version = 6", [], |r| r.get(0))
+            .query_row(
+                "SELECT version FROM migrations WHERE version = 6",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(v, 6);
         run_migrations(&mut conn).expect("rerun should not error");

@@ -72,11 +72,7 @@ function onDrop(e: DragEvent): void {
           class="hour-line"
           :style="{ top: topFor(m, range, pxPerMin) + 'px' }"
         ></div>
-        <div
-          v-if="nowLineTop !== null"
-          class="now-line"
-          :style="{ top: nowLineTop + 'px' }"
-        ></div>
+        <div v-if="nowLineTop !== null" class="now-line" :style="{ top: nowLineTop + 'px' }"></div>
 
         <div class="tracks" :class="gridClass">
           <div v-if="showPlan" class="track track-plan">

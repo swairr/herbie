@@ -42,7 +42,7 @@ export function exportTimeMarkdown(
   for (const s of segments) {
     const range = `${formatLocalShort(s.startAt)} - ${formatLocalShort(s.endAt)}`
     const display = s.note.trim().length > 0 ? s.note : s.title || s.processName
-    const todo = s.todoId ? todoTitles[s.todoId] ?? '(已删除)' : ''
+    const todo = s.todoId ? (todoTitles[s.todoId] ?? '(已删除)') : ''
     lines.push(`| ${range} | ${esc(s.processName) || '-'} | ${esc(display)} | ${esc(todo)} |`)
   }
   lines.push('')

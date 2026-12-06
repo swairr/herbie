@@ -14,12 +14,12 @@ use std::thread;
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::RemoteDesktop::{
-    NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
+    WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassExW,
-    TranslateMessage, MSG, WNDCLASSEXW, WS_POPUP, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WM_POWERBROADCAST, WM_WTSSESSION_CHANGE,
+    TranslateMessage, MSG, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use crate::tracker::PowerEvent;
@@ -57,7 +57,12 @@ pub fn map_event(msg: u32, wparam: u32) -> Option<PowerEvent> {
 }
 
 /// 窗口过程:回调来自 native 栈(USER32 派发),业务 panic 不得跨 FFI 外泄,故 catch_unwind。
-unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     if let Some(evt) = map_event(msg, wparam.0 as u32) {
         eprintln!("[win:power] event = {evt:?}");
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

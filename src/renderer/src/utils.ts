@@ -11,9 +11,7 @@ export type KeyboardCapture = {
 }
 
 export type CaptureResult =
-  | { status: 'captured'; accelerator: string }
-  | { status: 'cancel' }
-  | { status: 'waiting' }
+  { status: 'captured'; accelerator: string } | { status: 'cancel' } | { status: 'waiting' }
 
 function mapKey(key: string): string | null {
   switch (key) {

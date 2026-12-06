@@ -38,13 +38,16 @@ pub fn day_bounds(local_date: &str) -> Option<DayBounds> {
     let m: u32 = parts[1].parse().ok()?;
     let d: u32 = parts[2].parse().ok()?;
     // `with_ymd_and_hms` 会考虑夏令时歧义（none/ambiguous）；`.single()` 仅接受单一明确日期。
-    let start = Local.with_ymd_and_hms(y, m, d, 0, 0, 0).single().or_else(|| {
-        // 对齐 JS `new Date(y, m-1, d)` 的溢出规范化:`2026-02-30` → 3 月 2 日。
-        // 仅当月不存在该日(如 2/30、4/31)时回退到「当月 1 日 + (d-1) 天」滚动;
-        // 年/月本身非法(m 不在 1..=12)仍返 None。
-        let first = Local.with_ymd_and_hms(y, m, 1, 0, 0, 0).single()?;
-        Some(first + chrono::Duration::days((d as i64) - 1))
-    })?;
+    let start = Local
+        .with_ymd_and_hms(y, m, d, 0, 0, 0)
+        .single()
+        .or_else(|| {
+            // 对齐 JS `new Date(y, m-1, d)` 的溢出规范化:`2026-02-30` → 3 月 2 日。
+            // 仅当月不存在该日(如 2/30、4/31)时回退到「当月 1 日 + (d-1) 天」滚动;
+            // 年/月本身非法(m 不在 1..=12)仍返 None。
+            let first = Local.with_ymd_and_hms(y, m, 1, 0, 0, 0).single()?;
+            Some(first + chrono::Duration::days((d as i64) - 1))
+        })?;
     let end = start + chrono::Duration::days(1);
     let start_ms = start.timestamp_millis();
     let end_ms = end.timestamp_millis();

@@ -25,12 +25,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
-use segment::{Segment, SegmentPatch};
-use journal::{JournalEntry, JournalInput, JournalPatch};
 use export::ExportDayData;
-use todos::{LabelCount, Todo, TodoFilter, TodoInput, TodoPatch, TodoSchedule};
-use tauri::Emitter;
+use journal::{JournalEntry, JournalInput, JournalPatch};
 use platform::ForegroundHook;
+use segment::{Segment, SegmentPatch};
+use tauri::Emitter;
+use todos::{LabelCount, Todo, TodoFilter, TodoInput, TodoPatch, TodoSchedule};
 use tracker::{GatedNotifier, GlobalConn, OffWorkState, ProdDeps, Tracker};
 
 // 进程级共享 tracker(对齐 TS `setTrackerInstance`/`getTracker` 的持有人)。命令经此取实例,
@@ -67,9 +67,7 @@ pub fn start_tracking_system(_app: &tauri::AppHandle) {
     // 平台不支持时 activity_recording_enabled 恒 false,因此不会进入采集接线。
     let activity_enabled = {
         let g = db::get();
-        g.as_ref()
-            .map(activity_recording_enabled)
-            .unwrap_or(false)
+        g.as_ref().map(activity_recording_enabled).unwrap_or(false)
     };
     t.set_enabled(&GlobalConn, &mut ProdDeps, activity_enabled);
 
@@ -185,9 +183,7 @@ fn settings_set(app: tauri::AppHandle, key: String, value: String) -> Result<(),
     if key == settings::KEY_ACTIVITY_ENABLED {
         let enabled = {
             let g = db::get();
-            g.as_ref()
-                .map(activity_recording_enabled)
-                .unwrap_or(false)
+            g.as_ref().map(activity_recording_enabled).unwrap_or(false)
         };
         if let Some(t) = TRACKER.get() {
             t.set_enabled(&GlobalConn, &mut ProdDeps, enabled);
@@ -206,12 +202,22 @@ fn settings_get_all(app: tauri::AppHandle) -> Result<Vec<(String, String)>, Stri
     out.retain(|(k, _)| k != settings::KEY_ACTIVITY_ENABLED);
     out.push((
         settings::KEY_ACTIVITY_ENABLED.to_string(),
-        if activity_recording_enabled(conn) { "true" } else { "false" }.to_string(),
+        if activity_recording_enabled(conn) {
+            "true"
+        } else {
+            "false"
+        }
+        .to_string(),
     ));
     // 追加 autostart 实际状态;读取失败按 false(自启动开启失败仅影响 UI 勾选,不得让整表读取失败)。
     out.push((
         settings::KEY_AUTOSTART.to_string(),
-        if shell::autostart_enabled(&app) { "true" } else { "false" }.to_string(),
+        if shell::autostart_enabled(&app) {
+            "true"
+        } else {
+            "false"
+        }
+        .to_string(),
     ));
     Ok(out)
 }

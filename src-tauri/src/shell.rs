@@ -387,19 +387,13 @@ pub fn refresh_tray_menu(app: &AppHandle) -> tauri::Result<()> {
         )?;
         let separator = PredefinedMenuItem::separator(app)?;
         let menu = Menu::with_items(app, &[&toggle, &separator, &update, &show, &quit])?;
-        *TRAY_TOGGLE_ITEM
-            .lock()
-            .expect("tray toggle mutex poisoned") = Some(toggle);
+        *TRAY_TOGGLE_ITEM.lock().expect("tray toggle mutex poisoned") = Some(toggle);
         menu
     } else {
-        *TRAY_TOGGLE_ITEM
-            .lock()
-            .expect("tray toggle mutex poisoned") = None;
+        *TRAY_TOGGLE_ITEM.lock().expect("tray toggle mutex poisoned") = None;
         Menu::with_items(app, &[&update, &show, &quit])?
     };
-    *TRAY_UPDATE_ITEM
-        .lock()
-        .expect("tray update mutex poisoned") = Some(update);
+    *TRAY_UPDATE_ITEM.lock().expect("tray update mutex poisoned") = Some(update);
     if let Some(tray) = TRAY.lock().expect("tray mutex poisoned").as_ref() {
         tray.set_menu(Some(menu))?;
     }
@@ -413,7 +407,11 @@ pub fn refresh_tray_menu(app: &AppHandle) -> tauri::Result<()> {
 /// 调用;菜单尚未建立(托盘未创建)时静默无操作。
 pub fn refresh_tray_update_item() -> tauri::Result<()> {
     let state = crate::update::get_state();
-    if let Some(item) = TRAY_UPDATE_ITEM.lock().expect("tray update mutex poisoned").as_ref() {
+    if let Some(item) = TRAY_UPDATE_ITEM
+        .lock()
+        .expect("tray update mutex poisoned")
+        .as_ref()
+    {
         item.set_text(&crate::update::tray_update_label(&state))?;
         item.set_enabled(crate::update::tray_update_enabled(&state))?;
     }
@@ -442,15 +440,14 @@ pub fn register_shortcut(app: &AppHandle) {
     }
 
     let accel_clone = accel.clone();
-    let result = app.global_shortcut().on_shortcut(
-        accel.as_str(),
-        move |app, _shortcut, event| {
+    let result = app
+        .global_shortcut()
+        .on_shortcut(accel.as_str(), move |app, _shortcut, event| {
             // 仅按下触发(避免释放事件重复唤起)。
             if event.state == ShortcutState::Pressed {
                 show_quick_add(app);
             }
-        },
-    );
+        });
 
     match result {
         Ok(()) => {
@@ -474,7 +471,11 @@ pub fn register_shortcut(app: &AppHandle) {
 
 /// 反注册当前快捷键(幂等)。
 pub fn unregister_shortcut(app: &AppHandle) {
-    if let Some(accel) = CURRENT_SHORTCUT.lock().expect("shortcut mutex poisoned").take() {
+    if let Some(accel) = CURRENT_SHORTCUT
+        .lock()
+        .expect("shortcut mutex poisoned")
+        .take()
+    {
         let _ = app.global_shortcut().unregister(accel.as_str());
     }
 }
@@ -502,26 +503,29 @@ pub fn register_main_shortcut(app: &AppHandle) {
     }
 
     let accel_clone = accel.clone();
-    let result = app.global_shortcut().on_shortcut(
-        accel.as_str(),
-        move |app, _shortcut, event| {
+    let result = app
+        .global_shortcut()
+        .on_shortcut(accel.as_str(), move |app, _shortcut, event| {
             // 仅按下触发(避免释放事件重复切换)。
             if event.state == ShortcutState::Pressed {
                 toggle_main_window(app);
             }
-        },
-    );
+        });
 
     match result {
         Ok(()) => {
-            *CURRENT_MAIN_SHORTCUT.lock().expect("main shortcut mutex poisoned") = Some(accel_clone);
+            *CURRENT_MAIN_SHORTCUT
+                .lock()
+                .expect("main shortcut mutex poisoned") = Some(accel_clone);
             let g = crate::db::get();
             if let Some(conn) = g.as_ref() {
                 let _ = settings::set(conn, settings::KEY_MAIN_SHORTCUT_ERROR, "");
             }
         }
         Err(_e) => {
-            *CURRENT_MAIN_SHORTCUT.lock().expect("main shortcut mutex poisoned") = None;
+            *CURRENT_MAIN_SHORTCUT
+                .lock()
+                .expect("main shortcut mutex poisoned") = None;
             let msg = shortcut_error_message(&accel);
             let g = crate::db::get();
             if let Some(conn) = g.as_ref() {
@@ -534,7 +538,11 @@ pub fn register_main_shortcut(app: &AppHandle) {
 
 /// 反注册当前唤醒主窗口快捷键(幂等)。
 pub fn unregister_main_shortcut(app: &AppHandle) {
-    if let Some(accel) = CURRENT_MAIN_SHORTCUT.lock().expect("main shortcut mutex poisoned").take() {
+    if let Some(accel) = CURRENT_MAIN_SHORTCUT
+        .lock()
+        .expect("main shortcut mutex poisoned")
+        .take()
+    {
         let _ = app.global_shortcut().unregister(accel.as_str());
     }
 }
@@ -610,7 +618,9 @@ mod tests {
     #[test]
     fn hidden_arg_detection_empty_and_plain() {
         assert!(!start_hidden_from_args(std::iter::empty()));
-        assert!(!start_hidden_from_args(vec!["herbie.exe".to_string()].into_iter()));
+        assert!(!start_hidden_from_args(
+            vec!["herbie.exe".to_string()].into_iter()
+        ));
         assert!(!start_hidden_from_args(
             vec!["herbie.exe".to_string(), "--flag".to_string()].into_iter()
         ));
@@ -618,7 +628,9 @@ mod tests {
 
     #[test]
     fn hidden_arg_detection_matches_custom_arg() {
-        assert!(start_hidden_from_args(vec!["--hidden".to_string()].into_iter()));
+        assert!(start_hidden_from_args(
+            vec!["--hidden".to_string()].into_iter()
+        ));
         assert!(start_hidden_from_args(
             vec!["herbie.exe".to_string(), "--hidden".to_string()].into_iter()
         ));
@@ -626,7 +638,11 @@ mod tests {
 
     #[test]
     fn hidden_arg_detection_exact_match_only() {
-        assert!(!start_hidden_from_args(vec!["--hidden-extra".to_string()].into_iter()));
-        assert!(!start_hidden_from_args(vec!["hidden".to_string()].into_iter()));
+        assert!(!start_hidden_from_args(
+            vec!["--hidden-extra".to_string()].into_iter()
+        ));
+        assert!(!start_hidden_from_args(
+            vec!["hidden".to_string()].into_iter()
+        ));
     }
 }

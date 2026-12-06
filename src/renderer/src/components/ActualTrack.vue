@@ -30,9 +30,7 @@ function styleFor(b: ActualBlock): Record<string, string> {
   const open = expanded.value === b.id
   return {
     top: `${topFor(b.startMin, props.range, props.pxPerMin)}px`,
-    ...(open
-      ? { 'min-height': `${actualHeight(b)}px` }
-      : { height: `${actualHeight(b)}px` }),
+    ...(open ? { 'min-height': `${actualHeight(b)}px` } : { height: `${actualHeight(b)}px` }),
     ...laneStyle(b.lane, b.lanes)
   }
 }
@@ -62,7 +60,7 @@ function segLabel(s: Segment): string {
 
 function segRange(s: Segment): string {
   const start = localTimeOfDay(s.startAt) ?? ''
-  const end = s.endAt ? localTimeOfDay(s.endAt) ?? '' : '进行中'
+  const end = s.endAt ? (localTimeOfDay(s.endAt) ?? '') : '进行中'
   return `${start}–${end}`
 }
 </script>

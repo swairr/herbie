@@ -106,7 +106,11 @@ export function formatDuration(ms: number): string {
 
 // Difference in milliseconds between two ISO timestamps; null/undefined end falls back to
 // `now`. Negative or NaN results are clamped to 0.
-export function durationMs(startAt: string, endAt: string | null | undefined, now: Date = new Date()): number {
+export function durationMs(
+  startAt: string,
+  endAt: string | null | undefined,
+  now: Date = new Date()
+): number {
   const s = new Date(startAt).getTime()
   if (Number.isNaN(s)) return 0
   const e = endAt == null ? now.getTime() : new Date(endAt).getTime()

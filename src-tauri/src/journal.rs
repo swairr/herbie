@@ -164,10 +164,7 @@ pub fn list_journals(conn: &Connection, day: &str) -> rusqlite::Result<Vec<Journ
 
 /// `createJournal(input)`:body 空则 Err;date 缺省/空串 → 本地今天;`day_bounds` 校验;
 /// title 空 → None 否则 trim;id=uuid;now=now_iso;事务 INSERT + updateJournalLabels(parseLabels(body));回读。
-pub fn create_journal(
-    conn: &mut Connection,
-    input: &JournalInput,
-) -> Result<JournalEntry, String> {
+pub fn create_journal(conn: &mut Connection, input: &JournalInput) -> Result<JournalEntry, String> {
     let body = input.body.as_deref().unwrap_or("");
     if body.trim().is_empty() {
         return Err("journal body must not be empty".to_string());
@@ -308,11 +305,19 @@ mod tests {
     fn creates_a_journal_entry_with_required_body_and_defaults_date_to_today() {
         let mut conn = make();
         let e = create_journal(&mut conn, &input("First note #work")).unwrap();
-        assert!(Uuid::parse_str(&e.id).is_ok(), "id is a uuid v4 string: {}", e.id);
+        assert!(
+            Uuid::parse_str(&e.id).is_ok(),
+            "id is a uuid v4 string: {}",
+            e.id
+        );
         assert!(e.title.is_none());
         assert_eq!(e.body, "First note #work");
         let re = regex::Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap();
-        assert!(re.is_match(&e.date), "date should be YYYY-MM-DD: {}", e.date);
+        assert!(
+            re.is_match(&e.date),
+            "date should be YYYY-MM-DD: {}",
+            e.date
+        );
         assert!(e.deleted_at.is_none());
     }
 
@@ -555,10 +560,7 @@ mod tests {
         )
         .unwrap();
         assert!(list_journals(&conn, "2020-01-01").unwrap().is_empty());
-        assert_eq!(
-            ids(list_journals(&conn, "2020-02-02").unwrap()),
-            vec![e.id]
-        );
+        assert_eq!(ids(list_journals(&conn, "2020-02-02").unwrap()), vec![e.id]);
     }
 
     #[test]

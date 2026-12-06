@@ -73,7 +73,9 @@ function goTo(r: string): void {
       <div v-if="showTabs" class="tabs-bar">
         <nav class="tabs">
           <div class="tab-list">
-            <button :class="{ active: route === 'schedule' }" @click="goTo('schedule')">日程</button>
+            <button :class="{ active: route === 'schedule' }" @click="goTo('schedule')">
+              日程
+            </button>
             <button :class="{ active: route === 'main' }" @click="goTo('main')">待办</button>
             <button
               v-if="activityEnabled"
@@ -83,7 +85,9 @@ function goTo(r: string): void {
               时间
             </button>
             <button :class="{ active: route === 'journal' }" @click="goTo('journal')">日志</button>
-            <button :class="{ active: route === 'settings' }" @click="goTo('settings')">设置</button>
+            <button :class="{ active: route === 'settings' }" @click="goTo('settings')">
+              设置
+            </button>
           </div>
         </nav>
       </div>

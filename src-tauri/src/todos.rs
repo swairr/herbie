@@ -103,10 +103,7 @@ fn fetch_todo(conn: &Connection, id: &str) -> rusqlite::Result<Todo> {
 ///             CASE WHEN completedAt IS NULL THEN sortOrder END ASC,
 ///             completedAt DESC, createdAt DESC`。
 /// pending 按手动排序 `sortOrder` 升序(拖拽排序,迁移 0004);done 仍按 completedAt 降序。
-pub fn list_todos(
-    conn: &Connection,
-    filter: Option<&TodoFilter>,
-) -> rusqlite::Result<Vec<Todo>> {
+pub fn list_todos(conn: &Connection, filter: Option<&TodoFilter>) -> rusqlite::Result<Vec<Todo>> {
     let mut sql = format!("SELECT {} FROM todos WHERE deletedAt IS NULL", TODO_COLUMNS);
     let mut binds: Vec<String> = Vec::new();
     if let Some(f) = filter {
@@ -156,10 +153,7 @@ pub fn list_todo_labels(conn: &Connection) -> rusqlite::Result<Vec<LabelCount>> 
 
 /// `createTodo(input)`:id=randomUUID;now;title=trim;detail 不 trim;事务内 INSERT + updateTodoLabels(parseLabels(detail));回读。
 /// `sortOrder` = 当前 pending 最小值 − 1(新待办置顶,与迁移前 createdAt DESC 头插一致);空列表取 1。
-pub fn create_todo(
-    conn: &mut Connection,
-    input: &TodoInput,
-) -> rusqlite::Result<Todo> {
+pub fn create_todo(conn: &mut Connection, input: &TodoInput) -> rusqlite::Result<Todo> {
     let id = Uuid::new_v4().to_string();
     let now = now_iso();
     let title = input.title.trim();
@@ -187,11 +181,7 @@ pub fn create_todo(
 }
 
 /// `updateTodo(id,patch)`:无则 `todo not found: <id>`;title=Some?trim:existing;detail=Some?:existing(不 trim);事务内 UPDATE + updateTodoLabels;回读。
-pub fn update_todo(
-    conn: &mut Connection,
-    id: &str,
-    patch: &TodoPatch,
-) -> Result<Todo, String> {
+pub fn update_todo(conn: &mut Connection, id: &str, patch: &TodoPatch) -> Result<Todo, String> {
     let existing = fetch_todo(conn, id).map_err(|_| format!("todo not found: {}", id))?;
     let title = match &patch.title {
         Some(t) => t.trim(),
@@ -219,11 +209,7 @@ pub fn update_todo(
 /// `toggleTodo(id,done)`:completedAt=done?now:null;UPDATE;回读。
 pub fn toggle_todo(conn: &Connection, id: &str, done: bool) -> rusqlite::Result<Todo> {
     let now = now_iso();
-    let completed_at: Option<String> = if done {
-        Some(now.clone())
-    } else {
-        None
-    };
+    let completed_at: Option<String> = if done { Some(now.clone()) } else { None };
     conn.execute(
         "UPDATE todos SET completedAt = ?1, updatedAt = ?2 WHERE id = ?3",
         params![completed_at, now, id],
@@ -340,30 +326,26 @@ fn normalize_planned_day(raw: &str) -> Option<String> {
 /// - 有开始 → 结束必须存在且 `start < end`,不跨天;
 /// - 日期用 `day_bounds` 校验,时刻规范化为 `HH:MM`;
 /// - 成功后更新 `updatedAt` 并回读。
-pub fn schedule_todo(
-    conn: &Connection,
-    id: &str,
-    slot: &TodoSchedule,
-) -> Result<Todo, String> {
+pub fn schedule_todo(conn: &Connection, id: &str, slot: &TodoSchedule) -> Result<Todo, String> {
     fetch_todo(conn, id).map_err(|_| format!("todo not found: {}", id))?;
 
     let date = match clean_optional(&slot.planned_date) {
-        Some(d) => Some(
-            normalize_planned_day(&d).ok_or_else(|| format!("invalid plannedDate: {}", d))?,
-        ),
+        Some(d) => {
+            Some(normalize_planned_day(&d).ok_or_else(|| format!("invalid plannedDate: {}", d))?)
+        }
         None => None,
     };
 
     let start = match clean_optional(&slot.planned_start) {
-        Some(s) => Some(
-            normalize_time_of_day(&s).ok_or_else(|| format!("invalid plannedStart: {}", s))?,
-        ),
+        Some(s) => {
+            Some(normalize_time_of_day(&s).ok_or_else(|| format!("invalid plannedStart: {}", s))?)
+        }
         None => None,
     };
     let end = match clean_optional(&slot.planned_end) {
-        Some(s) => Some(
-            normalize_time_of_day(&s).ok_or_else(|| format!("invalid plannedEnd: {}", s))?,
-        ),
+        Some(s) => {
+            Some(normalize_time_of_day(&s).ok_or_else(|| format!("invalid plannedEnd: {}", s))?)
+        }
         None => None,
     };
 
@@ -391,11 +373,7 @@ pub fn schedule_todo(
 
 /// 取本地日期范围 `[from, to]`(含端点)内已安排的待办,含已完成;按日期 →
 /// 「无具体时间在前 → 开始时刻 → 手动 sortOrder」排序。
-pub fn list_scheduled_todos(
-    conn: &Connection,
-    from: &str,
-    to: &str,
-) -> Result<Vec<Todo>, String> {
+pub fn list_scheduled_todos(conn: &Connection, from: &str, to: &str) -> Result<Vec<Todo>, String> {
     if crate::time::day_bounds(from).is_none() {
         return Err(format!("invalid day: {}", from));
     }
@@ -464,33 +442,71 @@ mod tests {
     #[test]
     fn creates_a_todo_with_trimmed_title() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput {
-            title: "  Buy milk  ".to_string(),
-            detail: String::new(),
-        })
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "  Buy milk  ".to_string(),
+                detail: String::new(),
+            },
+        )
         .unwrap();
         assert_eq!(t.title, "Buy milk");
         assert!(t.completed_at.is_none());
         assert!(t.deleted_at.is_none());
-        assert!(Uuid::parse_str(&t.id).is_ok(), "id is a uuid v4 string: {}", t.id);
+        assert!(
+            Uuid::parse_str(&t.id).is_ok(),
+            "id is a uuid v4 string: {}",
+            t.id
+        );
     }
 
     #[test]
     fn lists_todos_by_created_at_descending_among_pending() {
         let mut conn = make();
-        let a = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
+        let a = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         wait();
-        let b = create_todo(&mut conn, &TodoInput { title: "b".into(), detail: String::new() }).unwrap();
+        let b = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "b".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         let list = list_todos(&conn, None).unwrap();
-        assert_eq!(list.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), vec![b.id, a.id]);
+        assert_eq!(
+            list.iter().map(|t| t.id.clone()).collect::<Vec<_>>(),
+            vec![b.id, a.id]
+        );
     }
 
     #[test]
     fn places_done_items_after_pending() {
         let mut conn = make();
-        let a = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
+        let a = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         wait();
-        let b = create_todo(&mut conn, &TodoInput { title: "b".into(), detail: String::new() }).unwrap();
+        let b = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "b".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         toggle_todo(&conn, &b.id, true).unwrap();
         let list = list_todos(&conn, None).unwrap();
         assert_eq!(list[0].id, a.id);
@@ -500,8 +516,22 @@ mod tests {
     #[test]
     fn parses_labels_on_create_and_exposes_counts_via_list_todo_labels() {
         let mut conn = make();
-        create_todo(&mut conn, &TodoInput { title: "t1".into(), detail: "do #work and #meta".into() }).unwrap();
-        create_todo(&mut conn, &TodoInput { title: "t2".into(), detail: "also #work".into() }).unwrap();
+        create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t1".into(),
+                detail: "do #work and #meta".into(),
+            },
+        )
+        .unwrap();
+        create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t2".into(),
+                detail: "also #work".into(),
+            },
+        )
+        .unwrap();
         let counts = label_counts(&conn);
         let work = counts.iter().find(|(l, _)| l == "work").map(|(_, c)| *c);
         let meta = counts.iter().find(|(l, _)| l == "meta").map(|(_, c)| *c);
@@ -512,11 +542,22 @@ mod tests {
     #[test]
     fn re_parses_labels_on_update() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "t".into(), detail: "#work".into() }).unwrap();
-        update_todo(&mut conn, &t.id, &TodoPatch {
-            title: None,
-            detail: Some("#home #work".into()),
-        })
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t".into(),
+                detail: "#work".into(),
+            },
+        )
+        .unwrap();
+        update_todo(
+            &mut conn,
+            &t.id,
+            &TodoPatch {
+                title: None,
+                detail: Some("#home #work".into()),
+            },
+        )
         .unwrap();
         let mut labels: Vec<String> = label_counts(&conn).into_iter().map(|(l, _)| l).collect();
         labels.sort();
@@ -526,11 +567,22 @@ mod tests {
     #[test]
     fn removes_a_label_when_detail_no_longer_has_it() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "t".into(), detail: "#work #home".into() }).unwrap();
-        update_todo(&mut conn, &t.id, &TodoPatch {
-            title: None,
-            detail: Some("no tags here".into()),
-        })
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t".into(),
+                detail: "#work #home".into(),
+            },
+        )
+        .unwrap();
+        update_todo(
+            &mut conn,
+            &t.id,
+            &TodoPatch {
+                title: None,
+                detail: Some("no tags here".into()),
+            },
+        )
         .unwrap();
         assert!(list_todo_labels(&conn).unwrap().is_empty());
     }
@@ -538,15 +590,33 @@ mod tests {
     #[test]
     fn skips_hash_inside_urls_when_parsing_labels() {
         let mut conn = make();
-        create_todo(&mut conn, &TodoInput { title: "t".into(), detail: "see https://x.io/p#sec and #real".into() }).unwrap();
-        let labels: Vec<String> = list_todo_labels(&conn).unwrap().into_iter().map(|c| c.label).collect();
+        create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t".into(),
+                detail: "see https://x.io/p#sec and #real".into(),
+            },
+        )
+        .unwrap();
+        let labels: Vec<String> = list_todo_labels(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.label)
+            .collect();
         assert_eq!(labels, vec!["real".to_string()]);
     }
 
     #[test]
     fn toggle_true_sets_completed_at_false_clears_it() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "t".into(), detail: String::new() }).unwrap();
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         let done = toggle_todo(&conn, &t.id, true).unwrap();
         assert!(done.completed_at.is_some());
         let undone = toggle_todo(&conn, &t.id, false).unwrap();
@@ -556,7 +626,14 @@ mod tests {
     #[test]
     fn soft_delete_removes_from_list_and_excludes_from_label_counts() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "t".into(), detail: "#work".into() }).unwrap();
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t".into(),
+                detail: "#work".into(),
+            },
+        )
+        .unwrap();
         soft_delete_todo(&conn, &t.id).unwrap();
         assert!(list_todos(&conn, None).unwrap().is_empty());
         assert!(list_todo_labels(&conn).unwrap().is_empty());
@@ -565,10 +642,37 @@ mod tests {
     #[test]
     fn filters_by_labels_using_or_union() {
         let mut conn = make();
-        let t1 = create_todo(&mut conn, &TodoInput { title: "t1".into(), detail: "#work".into() }).unwrap();
-        create_todo(&mut conn, &TodoInput { title: "t2".into(), detail: "#home".into() }).unwrap();
-        let t3 = create_todo(&mut conn, &TodoInput { title: "t3".into(), detail: "#work #home".into() }).unwrap();
-        let filtered = list_todos(&conn, Some(&TodoFilter { labels: Some(vec!["work".into()]) })).unwrap();
+        let t1 = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t1".into(),
+                detail: "#work".into(),
+            },
+        )
+        .unwrap();
+        create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t2".into(),
+                detail: "#home".into(),
+            },
+        )
+        .unwrap();
+        let t3 = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t3".into(),
+                detail: "#work #home".into(),
+            },
+        )
+        .unwrap();
+        let filtered = list_todos(
+            &conn,
+            Some(&TodoFilter {
+                labels: Some(vec!["work".into()]),
+            }),
+        )
+        .unwrap();
         let mut got: Vec<String> = filtered.iter().map(|t| t.id.clone()).collect();
         got.sort();
         let mut want = vec![t1.id, t3.id];
@@ -579,10 +683,37 @@ mod tests {
     #[test]
     fn filter_with_multiple_labels_is_union_not_intersection() {
         let mut conn = make();
-        let t1 = create_todo(&mut conn, &TodoInput { title: "t1".into(), detail: "#work".into() }).unwrap();
-        let t2 = create_todo(&mut conn, &TodoInput { title: "t2".into(), detail: "#home".into() }).unwrap();
-        create_todo(&mut conn, &TodoInput { title: "t3".into(), detail: "#meta".into() }).unwrap();
-        let filtered = list_todos(&conn, Some(&TodoFilter { labels: Some(vec!["work".into(), "home".into()]) })).unwrap();
+        let t1 = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t1".into(),
+                detail: "#work".into(),
+            },
+        )
+        .unwrap();
+        let t2 = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t2".into(),
+                detail: "#home".into(),
+            },
+        )
+        .unwrap();
+        create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "t3".into(),
+                detail: "#meta".into(),
+            },
+        )
+        .unwrap();
+        let filtered = list_todos(
+            &conn,
+            Some(&TodoFilter {
+                labels: Some(vec!["work".into(), "home".into()]),
+            }),
+        )
+        .unwrap();
         let mut got: Vec<String> = filtered.iter().map(|t| t.id.clone()).collect();
         got.sort();
         let mut want = vec![t1.id, t2.id];
@@ -593,10 +724,14 @@ mod tests {
     #[test]
     fn update_throws_on_unknown_id() {
         let mut conn = make();
-        let res = update_todo(&mut conn, "does-not-exist", &TodoPatch {
-            title: None,
-            detail: Some("x".into()),
-        });
+        let res = update_todo(
+            &mut conn,
+            "does-not-exist",
+            &TodoPatch {
+                title: None,
+                detail: Some("x".into()),
+            },
+        );
         assert!(res.is_err());
     }
 
@@ -610,11 +745,32 @@ mod tests {
     }
 
     fn make_abc(conn: &mut Connection) -> (Todo, Todo, Todo) {
-        let a = create_todo(conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
+        let a = create_todo(
+            conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         wait();
-        let b = create_todo(conn, &TodoInput { title: "b".into(), detail: String::new() }).unwrap();
+        let b = create_todo(
+            conn,
+            &TodoInput {
+                title: "b".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         wait();
-        let c = create_todo(conn, &TodoInput { title: "c".into(), detail: String::new() }).unwrap();
+        let c = create_todo(
+            conn,
+            &TodoInput {
+                title: "c".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         (a, b, c)
     }
 
@@ -622,7 +778,10 @@ mod tests {
     fn new_todo_goes_to_top_and_order_is_stable() {
         let mut conn = make();
         let (a, b, c) = make_abc(&mut conn);
-        assert_eq!(pending_ids(&conn), vec![c.id.clone(), b.id.clone(), a.id.clone()]);
+        assert_eq!(
+            pending_ids(&conn),
+            vec![c.id.clone(), b.id.clone(), a.id.clone()]
+        );
     }
 
     #[test]
@@ -631,7 +790,10 @@ mod tests {
         let (a, b, c) = make_abc(&mut conn);
         // [c, b, a] → 把 c 移到 a 之前 → [b, c, a]
         move_todo(&mut conn, &c.id, Some(&a.id)).unwrap();
-        assert_eq!(pending_ids(&conn), vec![b.id.clone(), c.id.clone(), a.id.clone()]);
+        assert_eq!(
+            pending_ids(&conn),
+            vec![b.id.clone(), c.id.clone(), a.id.clone()]
+        );
     }
 
     #[test]
@@ -640,10 +802,16 @@ mod tests {
         let (a, b, c) = make_abc(&mut conn);
         // [c, b, a] → a 置顶 → [a, c, b]
         move_todo(&mut conn, &a.id, Some(&c.id)).unwrap();
-        assert_eq!(pending_ids(&conn), vec![a.id.clone(), c.id.clone(), b.id.clone()]);
+        assert_eq!(
+            pending_ids(&conn),
+            vec![a.id.clone(), c.id.clone(), b.id.clone()]
+        );
         // a 移到末尾 → [c, b, a]
         move_todo(&mut conn, &a.id, None).unwrap();
-        assert_eq!(pending_ids(&conn), vec![c.id.clone(), b.id.clone(), a.id.clone()]);
+        assert_eq!(
+            pending_ids(&conn),
+            vec![c.id.clone(), b.id.clone(), a.id.clone()]
+        );
     }
 
     #[test]
@@ -670,27 +838,60 @@ mod tests {
         let mut conn = make();
         let (a, b, c) = make_abc(&mut conn);
         // 人为制造零间隙:[c=1.0, b=1.0, a=2.0]
-        conn.execute("UPDATE todos SET sortOrder = 1.0 WHERE id = ?1", params![c.id]).unwrap();
-        conn.execute("UPDATE todos SET sortOrder = 1.0 WHERE id = ?1", params![b.id]).unwrap();
-        conn.execute("UPDATE todos SET sortOrder = 2.0 WHERE id = ?1", params![a.id]).unwrap();
+        conn.execute(
+            "UPDATE todos SET sortOrder = 1.0 WHERE id = ?1",
+            params![c.id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE todos SET sortOrder = 1.0 WHERE id = ?1",
+            params![b.id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE todos SET sortOrder = 2.0 WHERE id = ?1",
+            params![a.id],
+        )
+        .unwrap();
         // 触发重排后仍按展示序(createdAt DESC: [c, b, a])归一为 1..3,移动 a 到 c 前生效
         move_todo(&mut conn, &a.id, Some(&c.id)).unwrap();
-        assert_eq!(pending_ids(&conn), vec![a.id.clone(), c.id.clone(), b.id.clone()]);
+        assert_eq!(
+            pending_ids(&conn),
+            vec![a.id.clone(), c.id.clone(), b.id.clone()]
+        );
         let orders: Vec<f64> = list_todos(&conn, None)
             .unwrap()
             .into_iter()
             .filter(|t| t.completed_at.is_none())
             .map(|t| t.sort_order)
             .collect();
-        assert!(orders.windows(2).all(|w| w[1] - w[0] >= 1e-6), "gaps restored: {:?}", orders);
+        assert!(
+            orders.windows(2).all(|w| w[1] - w[0] >= 1e-6),
+            "gaps restored: {:?}",
+            orders
+        );
     }
 
     #[test]
     fn omits_completed_at_column_ordering_done_sorted_by_completed_at_desc() {
         let mut conn = make();
-        let a = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
+        let a = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         wait();
-        let b = create_todo(&mut conn, &TodoInput { title: "b".into(), detail: String::new() }).unwrap();
+        let b = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "b".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         toggle_todo(&conn, &a.id, true).unwrap();
         wait();
         toggle_todo(&conn, &b.id, true).unwrap();
@@ -703,11 +904,7 @@ mod tests {
         assert_eq!(done, vec![b.id, a.id]);
     }
 
-    fn slot(
-        date: Option<&str>,
-        start: Option<&str>,
-        end: Option<&str>,
-    ) -> TodoSchedule {
+    fn slot(date: Option<&str>, start: Option<&str>, end: Option<&str>) -> TodoSchedule {
         TodoSchedule {
             planned_date: date.map(str::to_string),
             planned_start: start.map(str::to_string),
@@ -718,8 +915,20 @@ mod tests {
     #[test]
     fn schedules_a_todo_with_a_time_range_and_returns_it_from_list_todos() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
-        let scheduled = schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), Some("9:00"), Some("10:30"))).unwrap();
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
+        let scheduled = schedule_todo(
+            &conn,
+            &t.id,
+            &slot(Some("2026-11-02"), Some("9:00"), Some("10:30")),
+        )
+        .unwrap();
         assert_eq!(scheduled.planned_date.as_deref(), Some("2026-11-02"));
         assert_eq!(scheduled.planned_start.as_deref(), Some("09:00"));
         assert_eq!(scheduled.planned_end.as_deref(), Some("10:30"));
@@ -732,7 +941,14 @@ mod tests {
     #[test]
     fn schedules_a_todo_with_date_only_and_clears_it() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         let scheduled = schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), None, None)).unwrap();
         assert_eq!(scheduled.planned_date.as_deref(), Some("2026-11-02"));
         assert!(scheduled.planned_start.is_none());
@@ -747,7 +963,14 @@ mod tests {
     #[test]
     fn normalizes_unpadded_planned_dates() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         let scheduled = schedule_todo(&conn, &t.id, &slot(Some("2026-2-3"), None, None)).unwrap();
         assert_eq!(scheduled.planned_date.as_deref(), Some("2026-02-03"));
         let got = list_scheduled_todos(&conn, "2026-2-3", "2026-2-3").unwrap();
@@ -757,23 +980,61 @@ mod tests {
     #[test]
     fn rejects_invalid_schedule_combinations() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
 
         assert!(schedule_todo(&conn, "nope", &slot(Some("2026-11-02"), None, None)).is_err());
         assert!(schedule_todo(&conn, &t.id, &slot(None, Some("09:00"), Some("10:00"))).is_err());
-        assert!(schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), None, Some("10:00"))).is_err());
-        assert!(schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), Some("09:00"), None)).is_err());
-        assert!(schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), Some("10:00"), Some("10:00"))).is_err());
-        assert!(schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), Some("11:00"), Some("10:00"))).is_err());
+        assert!(
+            schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), None, Some("10:00"))).is_err()
+        );
+        assert!(
+            schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), Some("09:00"), None)).is_err()
+        );
+        assert!(schedule_todo(
+            &conn,
+            &t.id,
+            &slot(Some("2026-11-02"), Some("10:00"), Some("10:00"))
+        )
+        .is_err());
+        assert!(schedule_todo(
+            &conn,
+            &t.id,
+            &slot(Some("2026-11-02"), Some("11:00"), Some("10:00"))
+        )
+        .is_err());
         assert!(schedule_todo(&conn, &t.id, &slot(Some("not-a-day"), None, None)).is_err());
-        assert!(schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), Some("24:00"), Some("25:00"))).is_err());
+        assert!(schedule_todo(
+            &conn,
+            &t.id,
+            &slot(Some("2026-11-02"), Some("24:00"), Some("25:00"))
+        )
+        .is_err());
     }
 
     #[test]
     fn empty_strings_clear_the_slot_like_null() {
         let mut conn = make();
-        let t = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
-        schedule_todo(&conn, &t.id, &slot(Some("2026-11-02"), Some("09:00"), Some("10:00"))).unwrap();
+        let t = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
+        schedule_todo(
+            &conn,
+            &t.id,
+            &slot(Some("2026-11-02"), Some("09:00"), Some("10:00")),
+        )
+        .unwrap();
         let cleared = schedule_todo(&conn, &t.id, &slot(Some(""), Some(""), Some(""))).unwrap();
         assert!(cleared.planned_date.is_none());
     }
@@ -781,15 +1042,46 @@ mod tests {
     #[test]
     fn list_scheduled_orders_by_day_then_untimed_then_start_and_includes_done() {
         let mut conn = make();
-        let a = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
+        let a = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         wait();
-        let b = create_todo(&mut conn, &TodoInput { title: "b".into(), detail: String::new() }).unwrap();
+        let b = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "b".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         wait();
-        let c = create_todo(&mut conn, &TodoInput { title: "c".into(), detail: String::new() }).unwrap();
+        let c = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "c".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
 
-        schedule_todo(&conn, &a.id, &slot(Some("2026-11-03"), Some("10:00"), Some("11:00"))).unwrap();
+        schedule_todo(
+            &conn,
+            &a.id,
+            &slot(Some("2026-11-03"), Some("10:00"), Some("11:00")),
+        )
+        .unwrap();
         schedule_todo(&conn, &b.id, &slot(Some("2026-11-02"), None, None)).unwrap();
-        schedule_todo(&conn, &c.id, &slot(Some("2026-11-02"), Some("09:00"), Some("10:00"))).unwrap();
+        schedule_todo(
+            &conn,
+            &c.id,
+            &slot(Some("2026-11-02"), Some("09:00"), Some("10:00")),
+        )
+        .unwrap();
         toggle_todo(&conn, &a.id, true).unwrap();
 
         let got = list_scheduled_todos(&conn, "2026-11-02", "2026-11-03").unwrap();
@@ -797,19 +1089,38 @@ mod tests {
             got.iter().map(|t| t.id.clone()).collect::<Vec<_>>(),
             vec![b.id.clone(), c.id.clone(), a.id.clone()]
         );
-        assert!(got[2].completed_at.is_some(), "done scheduled todos are included");
+        assert!(
+            got[2].completed_at.is_some(),
+            "done scheduled todos are included"
+        );
     }
 
     #[test]
     fn list_scheduled_excludes_deleted_and_out_of_range() {
         let mut conn = make();
-        let a = create_todo(&mut conn, &TodoInput { title: "a".into(), detail: String::new() }).unwrap();
-        let b = create_todo(&mut conn, &TodoInput { title: "b".into(), detail: String::new() }).unwrap();
+        let a = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "a".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
+        let b = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "b".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         schedule_todo(&conn, &a.id, &slot(Some("2026-11-02"), None, None)).unwrap();
         schedule_todo(&conn, &b.id, &slot(Some("2026-11-09"), None, None)).unwrap();
         soft_delete_todo(&conn, &a.id).unwrap();
 
-        assert!(list_scheduled_todos(&conn, "2026-11-02", "2026-11-08").unwrap().is_empty());
+        assert!(list_scheduled_todos(&conn, "2026-11-02", "2026-11-08")
+            .unwrap()
+            .is_empty());
         assert!(list_scheduled_todos(&conn, "bad", "2026-11-08").is_err());
     }
 
@@ -826,8 +1137,18 @@ mod tests {
         // c 被软删、a 已完成、b 已安排 → 空
         assert!(got.is_empty());
 
-        let d = create_todo(&mut conn, &TodoInput { title: "d".into(), detail: String::new() }).unwrap();
+        let d = create_todo(
+            &mut conn,
+            &TodoInput {
+                title: "d".into(),
+                detail: String::new(),
+            },
+        )
+        .unwrap();
         let got = list_unscheduled_todos(&conn).unwrap();
-        assert_eq!(got.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), vec![d.id]);
+        assert_eq!(
+            got.iter().map(|t| t.id.clone()).collect::<Vec<_>>(),
+            vec![d.id]
+        );
     }
 }
