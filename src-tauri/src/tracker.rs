@@ -153,6 +153,11 @@ impl Tracker {
         }
         let idle_sec = deps.get_idle_sec();
         let now = deps.now_local();
+        // 心跳:记录最后活跃时刻,供启动时给异常退出遗留的开放段封口(不用重启时刻)。
+        let heartbeat = crate::time::iso_utc_z_millis(now.with_timezone(&Utc));
+        conn.lock_conn(|c| {
+            let _ = settings::set(c, settings::KEY_TRACKER_HEARTBEAT, &heartbeat);
+        });
         if st.off_work {
             // 下班期间不写段;仅靠 idle 归 0 判定返岗。
             if idle_sec == 0 && st.was_idle {
@@ -176,7 +181,9 @@ impl Tracker {
             }
             let last_input_iso = crate::time::iso_utc_z_millis(last_input);
             conn.lock_conn(|c| {
-                let _ = segment::close_open(c, &last_input_iso);
+                if let Err(err) = segment::close_open(c, &last_input_iso) {
+                    eprintln!("[tracker] 进入空闲时关闭开放段失败: {err}");
+                }
                 let _ = segment::open_segment(
                     c,
                     &OpenSegmentInput {
@@ -193,7 +200,9 @@ impl Tracker {
             // 从 idle 返岗:用"当前时刻"关闭开放 idle 段。
             let iso = crate::time::iso_utc_z_millis(now.with_timezone(&Utc));
             conn.lock_conn(|c| {
-                let _ = segment::close_open(c, &iso);
+                if let Err(err) = segment::close_open(c, &iso) {
+                    eprintln!("[tracker] 结束空闲时关闭开放段失败: {err}");
+                }
             });
             st.was_idle = false;
         }
@@ -218,7 +227,9 @@ impl Tracker {
             PowerEvent::Suspend | PowerEvent::SessionLock => {
                 let iso = now_iso();
                 conn.lock_conn(|c| {
-                    let _ = segment::close_open(c, &iso);
+                    if let Err(err) = segment::close_open(c, &iso) {
+                        eprintln!("[tracker] 电源事件关闭开放段失败: {err}");
+                    }
                 });
                 st.was_idle = false;
             }
@@ -239,7 +250,9 @@ impl Tracker {
         if on && !st.off_work {
             let iso = now_iso();
             conn.lock_conn(|c| {
-                let _ = segment::close_open(c, &iso);
+                if let Err(err) = segment::close_open(c, &iso) {
+                    eprintln!("[tracker] 进入下班时关闭开放段失败: {err}");
+                }
             });
             st.off_work = true;
             st.was_idle = false;
@@ -267,7 +280,9 @@ impl Tracker {
         } else {
             let iso = crate::time::iso_utc_z_millis(deps.now_local().with_timezone(&Utc));
             conn.lock_conn(|c| {
-                let _ = segment::close_open(c, &iso);
+                if let Err(err) = segment::close_open(c, &iso) {
+                    eprintln!("[tracker] 关闭活动记录时关闭开放段失败: {err}");
+                }
             });
             st.enabled = false;
             st.off_work = false;
@@ -505,6 +520,17 @@ mod tests {
 
     // ⑤off-work 期间 idle poll 写 0 段;idle 归 0 清 offWork。
     #[test]
+    fn poll_writes_tracker_heartbeat() {
+        let (conn, ca) = make();
+        let mut deps = FakeDeps::new();
+        let t = Tracker::new();
+        t.poll(&*ca, &mut deps);
+        let heartbeat =
+            with_conn(&conn, |c| settings::get(c, settings::KEY_TRACKER_HEARTBEAT)).unwrap();
+        assert_eq!(heartbeat, "2026-08-03T10:00:00.000Z");
+    }
+
+    #[test]
     fn idle_poll_during_off_work_writes_nothing() {
         let (conn, ca) = make();
         let mut deps = FakeDeps::new();
@@ -540,7 +566,7 @@ mod tests {
             }
             current_hwnd = e.hwnd;
             ca_for_cb.lock_conn(|c| {
-                let _ = segment::close_open(c, &now_iso());
+                segment::close_open(c, &now_iso()).unwrap();
                 let _ = segment::open_segment(
                     c,
                     &OpenSegmentInput {
@@ -586,7 +612,7 @@ mod tests {
             }
             current_hwnd = e.hwnd;
             ca_for_cb.lock_conn(|c| {
-                let _ = segment::close_open(c, &now_iso());
+                segment::close_open(c, &now_iso()).unwrap();
                 let _ = segment::open_segment(
                     c,
                     &OpenSegmentInput {

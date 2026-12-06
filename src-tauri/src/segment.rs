@@ -147,14 +147,46 @@ pub fn open_segment(conn: &Connection, input: &OpenSegmentInput) -> rusqlite::Re
 }
 
 /// `closeOpen(at)`:把当前开放段(endAt NULL)的 endAt 置为 `at`,幂等。返回受影响行数(0 或 1)。
-// 注:此处吞 DB 错误返 0(与 TS 抛错语义不同);当前调用方(测试/segments 命令)无需区分
-// "无开放段"与"DB 错",3c tracker 接入时若需该区分,改为返回 `rusqlite::Result<i64>`。
-pub fn close_open(conn: &Connection, at: &str) -> i64 {
+/// DB 错误不再折叠成 0:调用方据此区分「本来就没有开放段」与「关段失败」。
+pub fn close_open(conn: &Connection, at: &str) -> rusqlite::Result<usize> {
     conn.execute(
         "UPDATE segments SET endAt = ?1 WHERE endAt IS NULL",
         params![at],
     )
-    .unwrap_or(0) as i64
+}
+
+/// 启动时回收上次异常退出遗留的开放段。
+///
+/// 封口时刻取「心跳」与「段起点」中较晚者,并夹到 `now_at` 之前:心跳缺失或早于段起点时
+/// 退回段起点 —— **绝不使用本次启动时刻**,否则会把停机时间算成一条活动段。
+/// 返回修复的段数;结束后清空心跳。
+pub fn reconcile_open_segments(conn: &Connection, now_at: &str) -> rusqlite::Result<usize> {
+    let heartbeat =
+        settings::get(conn, settings::KEY_TRACKER_HEARTBEAT).filter(|h| !h.trim().is_empty());
+    let open: Vec<(String, String)> = {
+        let mut stmt = conn.prepare("SELECT id, startAt FROM segments WHERE endAt IS NULL")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    let mut fixed = 0;
+    for (id, start_at) in open {
+        let end = match heartbeat.as_deref() {
+            Some(h) if h > start_at.as_str() => h.min(now_at),
+            _ => start_at.as_str(),
+        };
+        // 心跳若晚于 now_at(系统时钟回拨),夹回 now_at;仍确保不早于段起点。
+        let end = if end > start_at.as_str() {
+            end
+        } else {
+            start_at.as_str()
+        };
+        fixed += conn.execute(
+            "UPDATE segments SET endAt = ?1 WHERE id = ?2",
+            params![end, id],
+        )?;
+    }
+    let _ = settings::set(conn, settings::KEY_TRACKER_HEARTBEAT, "");
+    Ok(fixed)
 }
 
 /// 读当前开放段(`endAt IS NULL`)。模型保证至多一条;防御性取 `startAt` 最早的一条。
@@ -338,7 +370,7 @@ pub fn start_tracking<N: HookNotifier, C: ConnAccess + 'static>(notifier: N, con
                 replace_open_process_title(c, &e.process_name, &e.title)
                     .map_err(|err| err.to_string())?;
             } else {
-                let _ = close_open(c, &now);
+                close_open(c, &now).map_err(|err| err.to_string())?;
                 open_segment(
                     c,
                     &OpenSegmentInput {
@@ -365,12 +397,18 @@ pub fn start_tracking<N: HookNotifier, C: ConnAccess + 'static>(notifier: N, con
     notifier
 }
 
-/// `stopTracking(notifier, at)`:先关当前开放段(幂等),再停掉通知器。
+/// `stopTracking(notifier, at)`:先停掉通知器(join 生产者线程),再关当前开放段(幂等)。
+///
+/// 顺序不能反:钩子线程上可能还有已派发但未执行完的回调,若先关段再停,回调会在
+/// 关段后重新开出一条段,退出时留下 `endAt IS NULL` 的孤儿行。
 pub fn stop_tracking<N: HookNotifier, C: ConnAccess>(mut notifier: N, conn: &C, at: &str) {
-    conn.lock_conn(|c| {
-        let _ = close_open(c, at);
-    });
     notifier.stop();
+    conn.lock_conn(|c| {
+        if let Err(err) = close_open(c, at) {
+            eprintln!("[segments] 停止追踪时关闭开放段失败: {err}");
+        }
+        let _ = settings::set(c, settings::KEY_TRACKER_HEARTBEAT, "");
+    });
 }
 
 #[cfg(test)]
@@ -417,8 +455,63 @@ mod tests {
         let conn = make();
         open_segment(&conn, &open_input("a", "t")).unwrap();
         let at = "2026-08-03T10:30:00Z";
-        assert_eq!(close_open(&conn, at), 1);
-        assert_eq!(close_open(&conn, at), 0);
+        assert_eq!(close_open(&conn, at).unwrap(), 1);
+        assert_eq!(close_open(&conn, at).unwrap(), 0);
+    }
+
+    #[test]
+    fn reconcile_closes_stale_open_at_heartbeat_not_startup_time() {
+        let conn = make();
+        open_segment(&conn, &open_at("a", "t", "2026-08-03T10:00:00Z")).unwrap();
+        settings::set(
+            &conn,
+            settings::KEY_TRACKER_HEARTBEAT,
+            "2026-08-03T10:10:00Z",
+        )
+        .unwrap();
+        assert_eq!(
+            reconcile_open_segments(&conn, "2026-08-04T09:00:00Z").unwrap(),
+            1
+        );
+        assert!(get_open_segment(&conn).unwrap().is_none());
+        let end: Option<String> = conn
+            .query_row("SELECT endAt FROM segments", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(end.as_deref(), Some("2026-08-03T10:10:00Z"));
+        assert!(settings::get(&conn, settings::KEY_TRACKER_HEARTBEAT)
+            .unwrap_or_default()
+            .is_empty());
+    }
+
+    #[test]
+    fn reconcile_falls_back_to_segment_start_without_heartbeat() {
+        let conn = make();
+        open_segment(&conn, &open_at("a", "t", "2026-08-03T10:00:00Z")).unwrap();
+        assert_eq!(
+            reconcile_open_segments(&conn, "2026-08-04T09:00:00Z").unwrap(),
+            1
+        );
+        let end: Option<String> = conn
+            .query_row("SELECT endAt FROM segments", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(end.as_deref(), Some("2026-08-03T10:00:00Z"));
+    }
+
+    #[test]
+    fn reconcile_clamps_future_heartbeat_to_now() {
+        let conn = make();
+        open_segment(&conn, &open_at("a", "t", "2026-08-03T10:00:00Z")).unwrap();
+        settings::set(
+            &conn,
+            settings::KEY_TRACKER_HEARTBEAT,
+            "2026-08-05T10:00:00Z",
+        )
+        .unwrap();
+        reconcile_open_segments(&conn, "2026-08-04T09:00:00Z").unwrap();
+        let end: Option<String> = conn
+            .query_row("SELECT endAt FROM segments", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(end.as_deref(), Some("2026-08-04T09:00:00Z"));
     }
 
     fn open_at(p: &str, t: &str, start: &str) -> OpenSegmentInput {
@@ -510,7 +603,7 @@ mod tests {
             },
         )
         .unwrap();
-        close_open(&conn, "2026-08-03T11:00:00");
+        close_open(&conn, "2026-08-03T11:00:00").unwrap();
         // 不同日。
         open_segment(
             &conn,
@@ -523,7 +616,7 @@ mod tests {
             },
         )
         .unwrap();
-        close_open(&conn, "2026-08-05T11:00:00");
+        close_open(&conn, "2026-08-05T11:00:00").unwrap();
         let now = chrono::Local
             .with_ymd_and_hms(2026, 8, 3, 23, 0, 0)
             .single()
@@ -731,6 +824,34 @@ mod tests {
         assert!(rows[0].end_at.is_some());
         assert_eq!(rows[1].process_name, "b.exe");
         assert!(rows[1].end_at.is_none());
+    }
+
+    /// stop 期间仍有回调在飞行:fake notifier 的 stop() 会向 start_tracking 注入一条
+    /// 前台事件(开新段)。只有「先 stop 再 close」才能保证最终没有开放段。
+    struct StopEmitsHook {
+        cb: Option<Box<dyn FnMut(WinHookEvent) + Send + 'static>>,
+    }
+    impl HookNotifier for StopEmitsHook {
+        fn start(&mut self, cb: Box<dyn FnMut(WinHookEvent) + Send + 'static>) {
+            self.cb = Some(cb);
+        }
+        fn stop(&mut self) {
+            if let Some(mut cb) = self.cb.take() {
+                cb(foreground(9, "late.exe", "Late"));
+            }
+        }
+    }
+
+    #[test]
+    fn stop_tracking_stops_producer_before_closing_open_segment() {
+        let (conn, ca) = make_local();
+        with_conn(&conn, |c| {
+            settings::set(c, settings::KEY_MIN_SEGMENT_SEC, "0").unwrap()
+        });
+        let hook = StopEmitsHook { cb: None };
+        let hook = start_tracking(hook, ca.clone());
+        stop_tracking(hook, &*ca, "2026-08-03T10:05:00Z");
+        assert!(with_conn(&conn, |c| get_open_segment(c).unwrap()).is_none());
     }
 
     #[test]

@@ -64,12 +64,22 @@ pub fn activity_recording_enabled(conn: &rusqlite::Connection) -> bool {
 /// 直接返回 —— 不置启动标志、不接线任何原生能力,`stop_tracking_system` 亦为 no-op。
 pub fn start_tracking_system(_app: &tauri::AppHandle) {
     let t = TRACKER.get().expect("tracker");
-    // 活动记录为可选功能:启动即按有效开关决定是否采集;关闭时顺手关掉残留开放段。
+    // 活动记录为可选功能:启动即按有效开关决定是否采集;关闭时关掉残留开放段。
     // 平台不支持时 activity_recording_enabled 恒 false,因此不会进入采集接线。
     let activity_enabled = {
         let g = db::get();
         g.as_ref().map(activity_recording_enabled).unwrap_or(false)
     };
+    // 上次非正常退出可能留下 endAt IS NULL 的段:启动时按心跳封口再接线,否则首条
+    // 前台事件会用本次启动时刻关段,把停机时间算成一条活动段。
+    {
+        let g = db::get();
+        if let Some(conn) = g.as_ref() {
+            if let Err(err) = segment::reconcile_open_segments(conn, &todos::now_iso()) {
+                eprintln!("[segments] 启动回收开放段失败: {err}");
+            }
+        }
+    }
     t.set_enabled(&GlobalConn, &mut ProdDeps, activity_enabled);
 
     if platform::tracking_unavailable_reason().is_some() {
