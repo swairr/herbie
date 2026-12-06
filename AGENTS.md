@@ -16,7 +16,7 @@
 - `pnpm test` — 跑一次 Vitest,纯 Node 环境（保留的 shared 纯函数测试 + 双实现点夹具对拍）。
 - `pnpm test:watch` — Vitest watch 模式。
 - `pnpm build:renderer` — 单独构建 renderer 到 `dist/renderer`（vite,`vite.renderer.config.ts`）。
-- `cargo test --manifest-path src-tauri/Cargo.toml` — 跑 Rust 侧全部单测（当前 177 条;Windows 与 Linux 均可跑）。
+- `cargo test --manifest-path src-tauri/Cargo.toml` — 跑 Rust 侧全部单测（当前 191 条;Windows 与 Linux 均可跑）。
 - Linux 绿色版打包：`pnpm tauri build --no-bundle` + CI `build-linux` action（tar.gz:二进制 + `.desktop` + 图标）。
 - `pnpm tauri ...` — 透传 Tauri CLI（如 `pnpm tauri dev`、`pnpm tauri build`、`pnpm tauri icon`）。
 

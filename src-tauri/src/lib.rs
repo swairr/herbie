@@ -302,6 +302,14 @@ fn todos_scheduled(from: String, to: String) -> Result<Vec<Todo>, String> {
     todos::list_scheduled_todos(conn, &from, &to)
 }
 
+/// 取未安排计划的 pending 待办。renderer 当前不调用,保留为仓储/命令能力。
+#[tauri::command]
+fn todos_unscheduled() -> Result<Vec<Todo>, String> {
+    let g = db::get();
+    let conn = g.as_ref().ok_or("DB not initialized")?;
+    todos::list_unscheduled_todos(conn).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn journal_list(day: String) -> Result<Vec<JournalEntry>, String> {
     let g = db::get();
@@ -530,6 +538,7 @@ pub fn run() {
             todos_move,
             todos_schedule,
             todos_scheduled,
+            todos_unscheduled,
             journal_list,
             journal_create,
             journal_update,
