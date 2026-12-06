@@ -4,6 +4,7 @@ import type { Segment, Todo } from '@shared/types'
 import { formatLocalShort, localDateString, formatDuration, durationMs } from '@shared/time'
 import { aggregateByProcess, aggregateByTodo, aggregateIdle } from '@shared/segments-agg'
 import SegmentEditor from '../components/SegmentEditor.vue'
+import { useErrorToast } from '../composables/useErrorToast'
 
 const segments = ref<Segment[]>([])
 const todos = ref<Todo[]>([])
@@ -11,6 +12,8 @@ const day = ref(todayLocal())
 const exporting = ref(false)
 const lastExport = ref<string | null>(null)
 const editing = ref<Segment | null>(null)
+const { errorMsg, showError } = useErrorToast()
+let refreshSeq = 0
 
 function todayLocal(): string {
   return localDateString(new Date().toISOString())
@@ -42,9 +45,19 @@ function onDayInput(e: Event): void {
 }
 
 async function refresh(): Promise<void> {
-  segments.value = await window.api.segments.list(day.value)
-  if (todos.value.length === 0) {
-    todos.value = await window.api.todos.list()
+  const seq = ++refreshSeq
+  const requestedDay = day.value
+  try {
+    const list = await window.api.segments.list(requestedDay)
+    if (seq !== refreshSeq) return
+    segments.value = list
+    if (todos.value.length === 0) {
+      const all = await window.api.todos.list()
+      if (seq !== refreshSeq) return
+      todos.value = all
+    }
+  } catch (e) {
+    if (seq === refreshSeq) showError(e)
   }
 }
 
@@ -91,6 +104,7 @@ onMounted(refresh)
     </header>
 
     <div v-if="lastExport" class="toast">{{ lastExport }}</div>
+    <div v-if="errorMsg" class="toast error-toast">{{ errorMsg }}</div>
 
     <section class="daybar">
       <button @click="shiftDay(-1)">‹</button>

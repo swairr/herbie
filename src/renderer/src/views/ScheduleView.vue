@@ -80,6 +80,7 @@ let errorTimer: ReturnType<typeof setTimeout> | undefined
 let mediaQuery: MediaQueryList | null = null
 let offTodos: (() => void) | null = null
 let refreshSeq = 0
+let disposed = false
 
 function todayLocal(): string {
   return localDateString(new Date().toISOString())
@@ -199,13 +200,13 @@ async function refresh(): Promise<void> {
       daySegments,
       window.api.journal.list(day.value)
     ])
-    if (seq !== refreshSeq) return
+    if (seq !== refreshSeq || disposed) return
     weekTodos.value = scheduled
     allTodos.value = all
     segments.value = segmentsOfDay
     journals.value = dayJournals
   } catch (e) {
-    if (seq === refreshSeq) flashError(e)
+    if (seq === refreshSeq && !disposed) flashError(e)
   }
 }
 
@@ -248,10 +249,14 @@ async function focusAddTodo(): Promise<void> {
 }
 
 async function submitAddTodo(): Promise<void> {
-  const created = await submitTodo()
-  if (!created) return
-  await refresh()
-  await focusAddTodo()
+  try {
+    const created = await submitTodo()
+    if (!created) return
+    await refresh()
+    await focusAddTodo()
+  } catch (e) {
+    flashError(e)
+  }
 }
 
 function onAddTodoKeydown(e: KeyboardEvent): void {
@@ -399,7 +404,7 @@ function onVisibility(): void {
   // 从托盘/最小化回来等同一次「打开」:时间线的当前位置若已滚出视野,重新定位。
   void refresh().then(async () => {
     await nextTick()
-    revealCurrentTime()
+    if (!disposed) revealCurrentTime()
   })
 }
 
@@ -451,6 +456,7 @@ function scrollToCurrentTime(): void {
 watch(day, async () => {
   draftRange.value = null
   await refresh()
+  if (disposed) return
   await nextTick()
   scrollToCurrentTime()
 })
@@ -474,6 +480,7 @@ onMounted(async () => {
     void refresh()
   })
   await refresh()
+  if (disposed) return
   await nextTick()
   scrollToCurrentTime()
   tickTimer = setInterval(() => {
@@ -484,6 +491,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   if (tickTimer) clearInterval(tickTimer)
   if (errorTimer) clearTimeout(errorTimer)
   mediaQuery?.removeEventListener('change', onMediaChange)
@@ -728,10 +736,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.error-toast {
-  color: var(--danger);
-}
-
 /* 日期导航与周条合并为一行，给时间轴让出垂直空间；窄屏自动换行。 */
 .dayrow {
   display: flex;

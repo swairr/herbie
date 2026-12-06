@@ -8,6 +8,7 @@ import { groupItems, isComposingKeyboardEvent } from '../utils'
 import DetailText from '../components/DetailText.vue'
 import ScheduleEditor from '../components/ScheduleEditor.vue'
 import { useAddTodo } from '../composables/useAddTodo'
+import { useErrorToast } from '../composables/useErrorToast'
 import { activityEnabled } from '../composables/useActivityEnabled'
 
 const all = ref<Todo[]>([])
@@ -23,6 +24,10 @@ const scheduleTarget = ref<Todo | null>(null)
 const now = ref(new Date())
 const today = computed(() => localDateString(now.value.toISOString()))
 let tickTimer: ReturnType<typeof setInterval> | undefined
+
+const { errorMsg, showError } = useErrorToast()
+let disposed = false
+let refreshSeq = 0
 
 const newTitle = ref('')
 const newDetail = ref('')
@@ -61,11 +66,15 @@ function onAddDetailKeydown(e: KeyboardEvent): void {
 }
 
 async function submitAdd(): Promise<void> {
-  const created = await submitTodo()
-  if (!created) return
-  detailOpen.value = false
-  addTitleInput.value?.focus()
-  await refresh()
+  try {
+    const created = await submitTodo()
+    if (!created) return
+    detailOpen.value = false
+    addTitleInput.value?.focus()
+    await refresh()
+  } catch (e) {
+    showError(e)
+  }
 }
 
 const filter = computed<TodoFilter>(() => ({
@@ -79,8 +88,18 @@ const dropHint = ref<{ id: string; pos: 'before' | 'after' } | null>(null)
 const canDrag = computed(() => selected.value.size === 0)
 
 async function refresh(): Promise<void> {
-  all.value = await window.api.todos.list(filter.value)
-  labels.value = await window.api.todos.labels()
+  const seq = ++refreshSeq
+  try {
+    const [allTodos, labelCounts] = await Promise.all([
+      window.api.todos.list(filter.value),
+      window.api.todos.labels()
+    ])
+    if (seq !== refreshSeq || disposed) return
+    all.value = allTodos
+    labels.value = labelCounts
+  } catch (e) {
+    if (seq === refreshSeq && !disposed) showError(e)
+  }
 }
 
 async function toggleLabel(label: string): Promise<void> {
@@ -127,6 +146,8 @@ async function moveTodo(beforeId: string | null): Promise<void> {
   if (!id) return
   try {
     await window.api.todos.move(id, beforeId)
+  } catch (e) {
+    showError(e)
   } finally {
     await refresh()
   }
@@ -206,26 +227,38 @@ function expand(t: Todo): void {
 async function save(t: Todo): Promise<void> {
   const ed = editing.value[t.id]
   if (!ed) return
-  const updated = await window.api.todos.update(t.id, {
-    title: ed.title,
-    detail: ed.detail
-  })
-  const idx = all.value.findIndex((x) => x.id === t.id)
-  if (idx >= 0) all.value[idx] = updated
-  delete editing.value[t.id]
-  expanded.value = new Set([...expanded.value].filter((id) => id !== t.id))
-  await refresh()
+  try {
+    const updated = await window.api.todos.update(t.id, {
+      title: ed.title,
+      detail: ed.detail
+    })
+    const idx = all.value.findIndex((x) => x.id === t.id)
+    if (idx >= 0) all.value[idx] = updated
+    delete editing.value[t.id]
+    expanded.value = new Set([...expanded.value].filter((id) => id !== t.id))
+    await refresh()
+  } catch (e) {
+    showError(e)
+  }
 }
 
 async function toggleDone(t: Todo, done: boolean): Promise<void> {
-  const updated = await window.api.todos.toggle(t.id, done)
-  const idx = all.value.findIndex((x) => x.id === t.id)
-  if (idx >= 0) all.value[idx] = updated
+  try {
+    const updated = await window.api.todos.toggle(t.id, done)
+    const idx = all.value.findIndex((x) => x.id === t.id)
+    if (idx >= 0) all.value[idx] = updated
+  } catch (e) {
+    showError(e)
+  }
 }
 
 async function remove(t: Todo): Promise<void> {
-  await window.api.todos.softDelete(t.id)
-  await refresh()
+  try {
+    await window.api.todos.softDelete(t.id)
+    await refresh()
+  } catch (e) {
+    showError(e)
+  }
 }
 
 function labelList(t: Todo): string[] {
@@ -258,8 +291,12 @@ async function doExport(): Promise<void> {
 }
 
 async function loadOffWork(): Promise<void> {
-  const state = await window.api.tracker.getOffWork()
-  offWork.value = state.offWork
+  try {
+    const state = await window.api.tracker.getOffWork()
+    offWork.value = state.offWork
+  } catch (e) {
+    showError(e)
+  }
 }
 
 // 活动记录关闭时入口整体隐藏;开启时平台必然支持追踪。
@@ -267,22 +304,27 @@ const offWorkButtonText = computed(() => (offWork.value ? '下班中' : '上班�
 const offWorkTitle = computed(() => (offWork.value ? '点击恢复记录' : '点击进入下班（停止记录）'))
 
 async function toggleOffWork(): Promise<void> {
-  const state = await window.api.tracker.setOffWork(!offWork.value)
-  offWork.value = state.offWork
+  try {
+    const state = await window.api.tracker.setOffWork(!offWork.value)
+    offWork.value = state.offWork
+  } catch (e) {
+    showError(e)
+  }
 }
 
 onMounted(async () => {
-  await refresh()
-  if (activityEnabled.value) {
-    await loadOffWork()
-  }
+  // 先注册订阅与定时器,避免首屏 await 期间切走页签时永远清理不到。
   detachTodosChanged = window.api.todos.onChanged(() => void refresh())
   tickTimer = setInterval(() => {
     now.value = new Date()
   }, 60000)
+  await refresh()
+  if (disposed) return
+  if (activityEnabled.value) await loadOffWork()
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   detachTodosChanged()
   if (tickTimer) clearInterval(tickTimer)
 })
@@ -309,6 +351,7 @@ onBeforeUnmount(() => {
     </header>
 
     <div v-if="lastExport" class="toast">{{ lastExport }}</div>
+    <div v-if="errorMsg" class="toast error-toast">{{ errorMsg }}</div>
 
     <section class="add" :class="{ shake: shaking }">
       <input

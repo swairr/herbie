@@ -152,6 +152,9 @@ a:hover {
   font-size: 12px;
   word-break: break-word;
 }
+.toast.error-toast {
+  color: var(--danger);
+}
 .daybar {
   display: flex;
   flex-shrink: 0;

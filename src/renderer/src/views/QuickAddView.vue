@@ -9,7 +9,15 @@ const titleInput = ref<HTMLInputElement | null>(null)
 const detail = ref('')
 const detailInput = ref<HTMLTextAreaElement | null>(null)
 const confirmMsg = ref('')
+const errorMsg = ref('')
 const dirty = ref(false)
+let errorTimer: ReturnType<typeof setTimeout> | undefined
+
+function showError(e: unknown): void {
+  errorMsg.value = e instanceof Error ? e.message : String(e)
+  if (errorTimer) clearTimeout(errorTimer)
+  errorTimer = setTimeout(() => (errorMsg.value = ''), 5000)
+}
 const { shaking, submit: submitTodo } = useAddTodo(title, detail)
 
 function markDirty(): void {
@@ -17,12 +25,16 @@ function markDirty(): void {
 }
 
 async function flushDraft(hideAfter = false): Promise<void> {
-  if (dirty.value) {
-    const draft = JSON.stringify({ t: title.value, d: detail.value })
-    await window.api.settings.set('draft', draft)
+  try {
+    if (dirty.value) {
+      const draft = JSON.stringify({ t: title.value, d: detail.value })
+      await window.api.settings.set('draft', draft)
+    }
+    dirty.value = false
+    if (hideAfter) await window.api.window.quickAddHide()
+  } catch (e) {
+    showError(e)
   }
-  dirty.value = false
-  if (hideAfter) await window.api.window.quickAddHide()
 }
 
 async function wake(): Promise<void> {
@@ -89,15 +101,19 @@ function onDetailKeydown(e: KeyboardEvent): void {
 }
 
 async function onSubmit(): Promise<void> {
-  const created = await submitTodo()
-  if (!created) return
-  dirty.value = false
-  await window.api.settings.set('draft', '')
-  confirmMsg.value = '已添加'
-  setTimeout(() => {
-    confirmMsg.value = ''
-    void window.api.window.quickAddHide()
-  }, 600)
+  try {
+    const created = await submitTodo()
+    if (!created) return
+    dirty.value = false
+    await window.api.settings.set('draft', '')
+    confirmMsg.value = '已添加'
+    setTimeout(() => {
+      confirmMsg.value = ''
+      void window.api.window.quickAddHide()
+    }, 600)
+  } catch (e) {
+    showError(e)
+  }
 }
 
 async function onEsc(): Promise<void> {
@@ -147,6 +163,7 @@ onBeforeUnmount(() => {
   detachShow()
   detachHide()
   detachBlur()
+  if (errorTimer) clearTimeout(errorTimer)
 })
 </script>
 
@@ -174,7 +191,8 @@ onBeforeUnmount(() => {
     ></textarea>
     <div class="footer">
       <span v-if="parsedLabels().length" class="labels">#{{ parsedLabels().join(' #') }}</span>
-      <span v-if="confirmMsg" class="ok">{{ confirmMsg }}</span>
+      <span v-if="errorMsg" class="footer-error">{{ errorMsg }}</span>
+      <span v-else-if="confirmMsg" class="ok">{{ confirmMsg }}</span>
       <span v-else class="hint">Enter 提交 · Shift+Enter 换行 · Esc 收起 · 失焦自收起</span>
     </div>
   </div>
@@ -205,6 +223,12 @@ onBeforeUnmount(() => {
 }
 .ok {
   color: var(--done);
+}
+.footer-error {
+  color: var(--danger);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .qa.shake {
   animation: shake 0.4s;

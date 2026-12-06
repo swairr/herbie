@@ -18,6 +18,8 @@ const shortcutError = ref<string | null>(null)
 const mainShortcutError = ref<string | null>(null)
 const autostart = ref(false)
 const autostartError = ref<string | null>(null)
+const loadError = ref<string | null>(null)
+const saveError = ref<string | null>(null)
 const saved = ref(false)
 const capturing = ref<'shortcut' | 'mainShortcut' | null>(null)
 const captureHint = ref<string | null>(null)
@@ -38,20 +40,29 @@ const lastUpdateError = ref<string | null>(null)
 
 let detachStatus: (() => void) | undefined
 
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
 async function load(): Promise<void> {
-  const all = await window.api.settings.getAll()
-  shortcut.value = (all.shortcut as string) || 'Ctrl+Shift+Space'
-  mainShortcut.value = (all.mainShortcut as string) || 'Ctrl+Shift+M'
-  exportDir.value = (all.exportDir as string) || ''
-  idleThresholdSec.value = (all.idleThresholdSec as string) || '300'
-  minSegmentSec.value = (all.minSegmentSec as string) || '60'
-  shortcutError.value = (all.shortcutError as string) || null
-  mainShortcutError.value = (all.mainShortcutError as string) || null
-  autostart.value = all.autostart === 'true'
-  applyActivityEnabled(all.activityEnabled)
-  autoUpdateCheck.value = (all.autoUpdateCheck as string) !== 'false'
-  updateSkipCertCheck.value = (all.updateSkipCertCheck as string) === 'true'
-  lastUpdateError.value = (all.lastUpdateError as string) || null
+  try {
+    const all = await window.api.settings.getAll()
+    shortcut.value = (all.shortcut as string) || 'Ctrl+Shift+Space'
+    mainShortcut.value = (all.mainShortcut as string) || 'Ctrl+Shift+M'
+    exportDir.value = (all.exportDir as string) || ''
+    idleThresholdSec.value = (all.idleThresholdSec as string) || '300'
+    minSegmentSec.value = (all.minSegmentSec as string) || '60'
+    shortcutError.value = (all.shortcutError as string) || null
+    mainShortcutError.value = (all.mainShortcutError as string) || null
+    autostart.value = all.autostart === 'true'
+    applyActivityEnabled(all.activityEnabled)
+    autoUpdateCheck.value = (all.autoUpdateCheck as string) !== 'false'
+    updateSkipCertCheck.value = (all.updateSkipCertCheck as string) === 'true'
+    lastUpdateError.value = (all.lastUpdateError as string) || null
+    loadError.value = null
+  } catch (e) {
+    loadError.value = errText(e)
+  }
 }
 
 async function onToggleAutostart(): Promise<void> {
@@ -127,19 +138,28 @@ function onApplyUpdate(): void {
 }
 
 async function saveAll(): Promise<void> {
-  await window.api.settings.set('shortcut', shortcut.value.trim())
-  await window.api.settings.set('mainShortcut', mainShortcut.value.trim())
-  await window.api.settings.set('exportDir', exportDir.value.trim())
-  await window.api.settings.set('idleThresholdSec', idleThresholdSec.value.trim())
-  await window.api.settings.set('minSegmentSec', minSegmentSec.value.trim())
-  saved.value = true
-  setTimeout(() => (saved.value = false), 1500)
-  await load()
+  saveError.value = null
+  try {
+    await window.api.settings.set('shortcut', shortcut.value.trim())
+    await window.api.settings.set('mainShortcut', mainShortcut.value.trim())
+    await window.api.settings.set('exportDir', exportDir.value.trim())
+    await window.api.settings.set('idleThresholdSec', idleThresholdSec.value.trim())
+    await window.api.settings.set('minSegmentSec', minSegmentSec.value.trim())
+    saved.value = true
+    setTimeout(() => (saved.value = false), 1500)
+    await load()
+  } catch (e) {
+    saveError.value = errText(e)
+  }
 }
 
 async function pickDir(): Promise<void> {
-  const p = await window.api.dialog?.pickDirectory?.()
-  if (p) exportDir.value = p
+  try {
+    const p = await window.api.dialog?.pickDirectory?.()
+    if (p) exportDir.value = p
+  } catch (e) {
+    saveError.value = errText(e)
+  }
 }
 
 function startCapture(target: 'shortcut' | 'mainShortcut'): void {
@@ -210,6 +230,7 @@ onBeforeUnmount(() => {
 
     <section class="form">
       <h2 class="section-title">通用</h2>
+      <p v-if="loadError" class="error">读取设置失败：{{ loadError }}</p>
       <label class="field">
         <span>快捷键</span>
         <button
@@ -348,6 +369,7 @@ onBeforeUnmount(() => {
         上次检查：{{ new Date(updateVersion.lastCheck).toLocaleString() }}
       </em>
 
+      <p v-if="saveError" class="error">保存失败：{{ saveError }}</p>
       <div class="actions">
         <button class="primary" @click="saveAll">保存</button>
         <span v-if="saved" class="saved">已保存</span>

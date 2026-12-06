@@ -1,16 +1,21 @@
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import type { Ref } from 'vue'
 import type { Todo } from '@shared/types'
 
 export function useAddTodo(title: Ref<string>, detail: Ref<string>) {
   const adding = ref(false)
   const shaking = ref(false)
+  let shakeTimer: ReturnType<typeof setTimeout> | undefined
+  onScopeDispose(() => {
+    if (shakeTimer) clearTimeout(shakeTimer)
+  })
 
   async function submit(): Promise<Todo | null> {
     const t = title.value.trim()
     if (!t) {
       shaking.value = true
-      setTimeout(() => (shaking.value = false), 400)
+      if (shakeTimer) clearTimeout(shakeTimer)
+      shakeTimer = setTimeout(() => (shaking.value = false), 400)
       return null
     }
     if (adding.value) return null

@@ -4,6 +4,7 @@ import type { JournalEntry } from '@shared/types'
 import { formatLocalShort, localDateString } from '@shared/time'
 import { parseLabels } from '@shared/labels'
 import JournalEditor from '../components/JournalEditor.vue'
+import { useErrorToast } from '../composables/useErrorToast'
 
 const entries = ref<JournalEntry[]>([])
 const day = ref(todayLocal())
@@ -11,6 +12,8 @@ const exporting = ref(false)
 const lastExport = ref<string | null>(null)
 const editorOpen = ref(false)
 const editingEntry = ref<JournalEntry | null>(null)
+const { errorMsg, showError } = useErrorToast()
+let refreshSeq = 0
 
 function todayLocal(): string {
   return localDateString(new Date().toISOString())
@@ -32,7 +35,15 @@ function onDayInput(e: Event): void {
 }
 
 async function refresh(): Promise<void> {
-  entries.value = await window.api.journal.list(day.value)
+  const seq = ++refreshSeq
+  const requestedDay = day.value
+  try {
+    const list = await window.api.journal.list(requestedDay)
+    if (seq !== refreshSeq) return
+    entries.value = list
+  } catch (e) {
+    if (seq === refreshSeq) showError(e)
+  }
 }
 
 function openCreate(): void {
@@ -46,8 +57,12 @@ function openEdit(e: JournalEntry): void {
 }
 
 async function remove(e: JournalEntry): Promise<void> {
-  await window.api.journal.softDelete(e.id)
-  await refresh()
+  try {
+    await window.api.journal.softDelete(e.id)
+    await refresh()
+  } catch (err) {
+    showError(err)
+  }
 }
 
 function entryHead(e: JournalEntry): string {
@@ -92,6 +107,7 @@ onMounted(refresh)
     </header>
 
     <div v-if="lastExport" class="toast">{{ lastExport }}</div>
+    <div v-if="errorMsg" class="toast error-toast">{{ errorMsg }}</div>
 
     <section class="daybar">
       <button @click="shiftDay(-1)">‹</button>
