@@ -14,6 +14,7 @@ pub const KEY_SHORTCUT: &str = "shortcut";
 pub const KEY_MAIN_SHORTCUT: &str = "mainShortcut";
 pub const KEY_IDLE_THRESHOLD_SEC: &str = "idleThresholdSec";
 pub const KEY_MIN_SEGMENT_SEC: &str = "minSegmentSec";
+pub const KEY_EXPORT_DIR: &str = "exportDir";
 /// 追踪心跳:每轮 idle poll 写入最后活跃时刻,供启动时给异常退出遗留的开放段封口。
 /// 仅内部使用,不在设置页暴露。
 pub const KEY_TRACKER_HEARTBEAT: &str = "trackerHeartbeat";
@@ -45,7 +46,7 @@ fn default_for(key: &str) -> String {
         KEY_UPDATE_SKIP_CERT_CHECK => "false".to_string(),
         "shortcut" => "Ctrl+Shift+Space".to_string(),
         "mainShortcut" => "Ctrl+Shift+M".to_string(),
-        "exportDir" => String::new(),
+        KEY_EXPORT_DIR => String::new(),
         "draft" => String::new(),
         "idleThresholdSec" => "300".to_string(),
         "minSegmentSec" => "60".to_string(),

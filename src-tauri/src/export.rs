@@ -87,6 +87,17 @@ pub fn write_file(dir: &str, filename: &str, content: &str) -> Result<String, St
     Ok(target.to_string_lossy().into_owned())
 }
 
+/// 实际导出目录:设置非空则用设置值,否则回退默认目录。命令层用它校验 renderer
+/// 传入的 `dir`,确保写文件只落在用户配置的目录。
+pub fn resolve_export_dir(configured: &str, default: &str) -> String {
+    let trimmed = configured.trim();
+    if trimmed.is_empty() {
+        default.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 /// 默认导出目录:与 `db::default_db_path()` 同根 —— Windows `%APPDATA%/herbie`;
 /// Linux `$XDG_DATA_HOME/herbie`(默认 `~/.local/share/herbie`)。沿用 Electron
 /// `userData` 语义:打开旧库与导出默认目录落在同一处(`db::herbie_dir()`)。
@@ -143,6 +154,13 @@ mod tests {
     }
 
     // 对齐 export-time/export-journal 的路径穿越拒绝:违规 Err 且不写任何文件。
+    #[test]
+    fn resolve_export_dir_prefers_configured_then_default() {
+        assert_eq!(resolve_export_dir("", "/default"), "/default");
+        assert_eq!(resolve_export_dir("   ", "/default"), "/default");
+        assert_eq!(resolve_export_dir(" /custom ", "/default"), "/custom");
+    }
+
     #[test]
     fn write_file_rejects_path_traversal() {
         let td = TempDir::new();

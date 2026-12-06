@@ -358,7 +358,16 @@ fn segments_update(id: String, patch: SegmentPatch) -> Result<Option<Segment>, S
 // `time/<day>.md` / `journal/<day>.md` 传入(day 已先经 export_pull_day 的 assert_day)。
 #[tauri::command]
 fn export_write_file(dir: String, filename: String, content: String) -> Result<String, String> {
-    export::write_file(&dir, &filename, &content)
+    // 防御纵深:不信任 renderer 传入的目录,只允许写设置里的导出目录(或默认目录)。
+    let g = db::get();
+    let conn = g.as_ref().ok_or("DB not initialized")?;
+    let default_dir = export::default_export_dir();
+    let configured = settings::get_with_default(conn, settings::KEY_EXPORT_DIR);
+    let allowed = export::resolve_export_dir(&configured, &default_dir);
+    if export::resolve_export_dir(&dir, &default_dir) != allowed {
+        return Err("export dir does not match the configured export directory".to_string());
+    }
+    export::write_file(&allowed, &filename, &content)
 }
 
 #[tauri::command]
@@ -503,7 +512,10 @@ pub fn run() {
                 shell::show_main_window(handle);
             }
             shell::create_quick_add_window(handle);
-            let _ = shell::create_tray(handle);
+            if let Err(err) = shell::create_tray(handle) {
+                // 托盘不可用时 close 拦截会放行关闭,避免窗口隐藏后无法恢复。
+                eprintln!("[shell] 创建托盘失败,关闭窗口将直接退出: {err}");
+            }
             shell::register_main_shortcut(handle);
             shell::register_shortcut(handle);
             // 更新子系统:内嵌 SHA 的构建(CI nightly/CI artifact)启动自动检查线程

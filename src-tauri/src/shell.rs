@@ -219,13 +219,20 @@ pub fn setup_main_window(app: &AppHandle) {
         let window_for_close = window.clone();
         window.on_window_event(move |event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if !QUITTING.load(Ordering::SeqCst) {
+                let tray_ready = TRAY.lock().expect("tray mutex poisoned").is_some();
+                if should_hide_on_close(QUITTING.load(Ordering::SeqCst), tray_ready) {
                     api.prevent_close();
                     let _ = window_for_close.hide();
                 }
             }
         });
     }
+}
+
+/// 关窗是否隐藏到托盘:托盘不可用时放行关闭,否则窗口隐藏后既没有托盘入口、
+/// 也没有退出路径(只能靠快捷键或杀进程)。
+pub fn should_hide_on_close(quitting: bool, tray_ready: bool) -> bool {
+    !quitting && tray_ready
 }
 
 /// 显示并聚焦主窗口(托盘「显示主窗口」/ 双击托盘)。
@@ -655,6 +662,13 @@ mod tests {
             main_shortcut_action(false, false, false),
             MainWindowAction::Show
         );
+    }
+
+    #[test]
+    fn close_hides_only_when_tray_is_available_and_not_quitting() {
+        assert!(should_hide_on_close(false, true));
+        assert!(!should_hide_on_close(true, true));
+        assert!(!should_hide_on_close(false, false));
     }
 
     #[test]
