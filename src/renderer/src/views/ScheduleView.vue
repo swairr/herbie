@@ -106,6 +106,7 @@ let errorTimer: ReturnType<typeof setTimeout> | undefined
 let mediaQuery: MediaQueryList | null = null
 let offTodos: (() => void) | null = null
 let refreshSeq = 0
+let segmentsRequest = 0
 let disposed = false
 
 function todayLocal(): string {
@@ -210,6 +211,8 @@ function flashError(e: unknown): void {
 
 async function refresh(): Promise<void> {
   const seq = ++refreshSeq
+  // 片段请求单独编号:每分钟只刷片段时,避免旧的全量响应覆盖新片段。
+  const segReq = ++segmentsRequest
   try {
     const daySegments = activityEnabled.value
       ? window.api.segments.list(day.value)
@@ -223,10 +226,23 @@ async function refresh(): Promise<void> {
     if (seq !== refreshSeq || disposed) return
     weekTodos.value = scheduled
     allTodos.value = all
-    segments.value = segmentsOfDay
+    if (segReq === segmentsRequest) segments.value = segmentsOfDay
     journals.value = dayJournals
   } catch (e) {
     if (seq === refreshSeq && !disposed) flashError(e)
+  }
+}
+
+/** 每分钟只刷新实际轨片段:待办/日志由事件与操作驱动,无需整表重拉。 */
+async function refreshSegments(): Promise<void> {
+  if (!activityEnabled.value) return
+  const req = ++segmentsRequest
+  try {
+    const list = await window.api.segments.list(day.value)
+    if (req !== segmentsRequest || disposed) return
+    segments.value = list
+  } catch (e) {
+    if (req === segmentsRequest && !disposed) flashError(e)
   }
 }
 
@@ -522,7 +538,7 @@ onMounted(async () => {
   tickTimer = setInterval(() => {
     if (document.hidden) return
     now.value = new Date()
-    void refresh()
+    void refreshSegments()
   }, 60000)
 })
 
