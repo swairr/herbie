@@ -2,6 +2,11 @@ import type { Todo } from '@shared/types'
 
 export const DEFAULT_SHORTCUT = 'Ctrl+Shift+Space'
 
+/** 输入法正在组合候选词。此时 Enter/Esc 属于 IME,不能当作提交/取消处理。 */
+export function isComposingKeyboardEvent(e: { isComposing?: boolean; keyCode?: number }): boolean {
+  return e.isComposing === true || e.keyCode === 229
+}
+
 export type KeyboardCapture = {
   key: string
   ctrlKey: boolean

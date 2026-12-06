@@ -18,7 +18,7 @@ import {
   type MinuteRange
 } from '@shared/schedule'
 import { actualMsByTodo, aggregateDaySegments, placeJournals } from '@shared/timeline'
-import { groupItems } from '../utils'
+import { groupItems, isComposingKeyboardEvent } from '../utils'
 import { useAddTodo } from '../composables/useAddTodo'
 import { activityEnabled } from '../composables/useActivityEnabled'
 import { PX_PER_MIN, topFor, zoomedPxPerMin } from '../timeline-geometry'
@@ -243,6 +243,7 @@ async function submitAddTodo(): Promise<void> {
 }
 
 function onAddTodoKeydown(e: KeyboardEvent): void {
+  if (isComposingKeyboardEvent(e)) return
   if (e.key === 'Enter') {
     e.preventDefault()
     void submitAddTodo()

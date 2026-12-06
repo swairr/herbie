@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { MinuteRange } from '@shared/schedule'
 import { minutesToTime } from '@shared/schedule'
+import { isComposingKeyboardEvent } from '../utils'
 import { topFor } from '../timeline-geometry'
 
 // 时间轴拖选后出现的便签式新建块:选中区间显示为高亮带,输入标题回车即创建。
@@ -33,6 +34,18 @@ function submit(): void {
   emit('submit', t)
 }
 
+function onEnter(e: KeyboardEvent): void {
+  if (isComposingKeyboardEvent(e)) return
+  e.preventDefault()
+  submit()
+}
+
+function onEsc(e: KeyboardEvent): void {
+  if (isComposingKeyboardEvent(e)) return
+  e.preventDefault()
+  emit('cancel')
+}
+
 onMounted(() => {
   void nextTick(() => inputEl.value?.focus())
 })
@@ -51,8 +64,8 @@ onMounted(() => {
         v-model="title"
         spellcheck="false"
         placeholder="待办标题"
-        @keydown.enter.prevent="submit"
-        @keydown.esc.prevent="emit('cancel')"
+        @keydown.enter="onEnter"
+        @keydown.esc="onEsc"
       />
       <div class="draft-actions">
         <button class="ghost" type="button" @click="emit('cancel')">取消</button>

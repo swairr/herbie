@@ -4,7 +4,7 @@ import type { LabelCount, Todo, TodoFilter } from '@shared/types'
 import { formatLocalShort, localDateString } from '@shared/time'
 import { formatPlanLabel, isSlotOverdue } from '@shared/schedule'
 import { parseLabels } from '@shared/labels'
-import { groupItems } from '../utils'
+import { groupItems, isComposingKeyboardEvent } from '../utils'
 import DetailText from '../components/DetailText.vue'
 import ScheduleEditor from '../components/ScheduleEditor.vue'
 import { useAddTodo } from '../composables/useAddTodo'
@@ -37,6 +37,7 @@ function newLabels(): string[] {
 }
 
 function onAddTitleKeydown(e: KeyboardEvent): void {
+  if (isComposingKeyboardEvent(e)) return
   if (e.key === 'Enter') {
     e.preventDefault()
     void submitAdd()
@@ -48,6 +49,7 @@ function onAddTitleKeydown(e: KeyboardEvent): void {
 }
 
 function onAddDetailKeydown(e: KeyboardEvent): void {
+  if (isComposingKeyboardEvent(e)) return
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
     void submitAdd()

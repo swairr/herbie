@@ -2,6 +2,7 @@
 import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { parseLabels } from '@shared/labels'
 import { useAddTodo } from '../composables/useAddTodo'
+import { isComposingKeyboardEvent } from '../utils'
 
 const title = ref('')
 const titleInput = ref<HTMLInputElement | null>(null)
@@ -69,6 +70,7 @@ function focusTitle(selectAll = false): void {
 }
 
 function onTitleKeydown(e: KeyboardEvent): void {
+  if (isComposingKeyboardEvent(e)) return
   if (e.key === 'Enter') {
     e.preventDefault()
     void onSubmit()
@@ -79,6 +81,7 @@ function onTitleKeydown(e: KeyboardEvent): void {
 }
 
 function onDetailKeydown(e: KeyboardEvent): void {
+  if (isComposingKeyboardEvent(e)) return
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
     void onSubmit()
@@ -102,6 +105,7 @@ async function onEsc(): Promise<void> {
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  if (isComposingKeyboardEvent(e)) return
   if (e.key === 'Escape') {
     e.preventDefault()
     void onEsc()
@@ -116,11 +120,12 @@ function onShow(): void {
   void wake()
 }
 function onHide(): void {
+  // hide 事件到达时窗口已经收起,只补存草稿;再次 hide 会造成多余 IPC。
   void flushDraft(false)
-  void window.api.window.quickAddHide()
 }
+/** 需求:失焦自动收起并保留草稿。 */
 function onBlur(): void {
-  void flushDraft(false)
+  void flushDraft(true)
 }
 
 let detachShow: () => void = () => {}

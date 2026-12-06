@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { splitLinks, groupItems } from '../src/renderer/src/utils'
+import { splitLinks, groupItems, isComposingKeyboardEvent } from '../src/renderer/src/utils'
 import type { Todo } from '@shared/types'
 
 function make(partial: Partial<Todo>): Todo {
@@ -80,5 +80,20 @@ describe('groupItems', () => {
 
   it('handles empty input', () => {
     expect(groupItems([])).toEqual({ pending: [], done: [] })
+  })
+})
+
+describe('isComposingKeyboardEvent', () => {
+  it('treats active IME composition as composing', () => {
+    expect(isComposingKeyboardEvent({ isComposing: true, keyCode: 13 })).toBe(true)
+  })
+
+  it('treats legacy keyCode 229 as composing', () => {
+    expect(isComposingKeyboardEvent({ isComposing: false, keyCode: 229 })).toBe(true)
+  })
+
+  it('passes normal key events through', () => {
+    expect(isComposingKeyboardEvent({ isComposing: false, keyCode: 13 })).toBe(false)
+    expect(isComposingKeyboardEvent({})).toBe(false)
   })
 })
