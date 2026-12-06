@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ListView from './views/ListView.vue'
 import ScheduleView from './views/ScheduleView.vue'
 import TimeView from './views/TimeView.vue'
@@ -10,6 +10,24 @@ import { activityEnabled, loadActivityEnabled } from './composables/useActivityE
 
 const route = ref(getRoute())
 const viewSlot = ref<HTMLElement | null>(null)
+const shortcutNotice = ref<string | null>(null)
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+let offShortcutError: (() => void) | null = null
+let offMainShortcutError: (() => void) | null = null
+
+/** 全局快捷键注册失败的可见提示(事件 + 启动时读持久化错误)。 */
+function showShortcutNotice(msg: string): void {
+  const text = msg.trim()
+  if (!text) return
+  shortcutNotice.value = text
+  if (noticeTimer) clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => (shortcutNotice.value = null), 8000)
+}
+
+function dismissNotice(): void {
+  shortcutNotice.value = null
+  if (noticeTimer) clearTimeout(noticeTimer)
+}
 
 function getRoute(): string {
   const h = location.hash.replace(/^#\/?/, '')
@@ -35,6 +53,23 @@ onMounted(() => {
   void loadActivityEnabled()
   // 启动 URL 可能停在已关闭的「时间」页(刷新/历史 hash),首次挂载也退回日程。
   if (!activityEnabled.value && route.value === 'time') goTo('schedule')
+
+  offShortcutError = window.api.onShortcutError(showShortcutNotice)
+  offMainShortcutError = window.api.onMainShortcutError(showShortcutNotice)
+  // 快捷键在窗口创建时注册,事件可能早于 renderer 订阅;补读一次持久化错误。
+  void Promise.all([
+    window.api.settings.get('shortcutError').catch(() => null),
+    window.api.settings.get('mainShortcutError').catch(() => null)
+  ]).then(([shortcutError, mainShortcutError]) => {
+    showShortcutNotice(shortcutError ?? mainShortcutError ?? '')
+  })
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', onHashChange)
+  offShortcutError?.()
+  offMainShortcutError?.()
+  if (noticeTimer) clearTimeout(noticeTimer)
 })
 
 // 关闭活动记录时,若正停在「时间」页(如旧链接/刷新前留在该页)则退回日程。
@@ -94,6 +129,10 @@ function goTo(r: string): void {
       <div ref="viewSlot" class="view-slot">
         <component :is="view" />
       </div>
+      <div v-if="shortcutNotice" class="shortcut-toast" role="status">
+        <span>{{ shortcutNotice }}</span>
+        <button class="toast-close" title="关闭" @click="dismissNotice">×</button>
+      </div>
     </div>
   </template>
 </template>
@@ -141,6 +180,36 @@ function goTo(r: string): void {
   border-bottom-color: var(--accent);
 }
 .tabs button:hover {
+  color: var(--text);
+}
+.shortcut-toast {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--danger);
+  font-size: 12px;
+  transform: translateX(-50%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.toast-close {
+  flex-shrink: 0;
+  padding: 0 6px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+.toast-close:hover {
   color: var(--text);
 }
 </style>

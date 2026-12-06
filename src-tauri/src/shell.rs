@@ -100,6 +100,50 @@ pub fn shortcut_error_message(accel: &str) -> String {
     format!("快捷键 \"{accel}\" 注册失败,请在设置中更换")
 }
 
+/// 快捷键格式是否可接受:必须带 Ctrl/Alt/Super 之一,或为 F1–F24 单键。
+/// 裸字母 / 数字 / Shift+字母注册成全局热键会劫持所有程序的正常输入。
+pub fn accelerator_is_safe(accel: &str) -> bool {
+    let parts: Vec<&str> = accel.split('+').map(str::trim).collect();
+    let mut key: Option<&str> = None;
+    let mut has_strong_modifier = false;
+    for part in parts {
+        if part.is_empty() {
+            return false;
+        }
+        match part {
+            "Ctrl" | "Alt" | "Super" | "Command" | "Meta" => has_strong_modifier = true,
+            "Shift" => {}
+            _ if key.is_none() => key = Some(part),
+            // 多个非修饰键(如 "Hyper+K")不是合法组合。
+            _ => return false,
+        }
+    }
+    match key {
+        Some(k) => has_strong_modifier || is_function_key(k),
+        None => false,
+    }
+}
+
+fn is_function_key(key: &str) -> bool {
+    key.strip_prefix('F')
+        .and_then(|n| n.parse::<u8>().ok())
+        .is_some_and(|n| (1..=24).contains(&n))
+}
+
+/// 缺少修饰键时的提示文案。
+pub fn shortcut_requires_modifier_message(accel: &str) -> String {
+    format!("快捷键 \"{accel}\" 需要 Ctrl / Alt / Super 组合键,或使用 F1–F24")
+}
+
+/// 记录快捷键注册错误:写对应错误设置 + emit 事件(renderer 启动时订阅/读取)。
+fn record_shortcut_error(app: &AppHandle, key: &str, event: &str, msg: String) {
+    let g = crate::db::get();
+    if let Some(conn) = g.as_ref() {
+        let _ = settings::set(conn, key, &msg);
+    }
+    let _ = app.emit(event, msg);
+}
+
 /// 主窗口快捷键的动作:已在前台显示时隐藏到托盘,其余情况一律唤出并聚焦。
 #[derive(Debug, PartialEq, Eq)]
 pub enum MainWindowAction {
@@ -438,6 +482,15 @@ pub fn register_shortcut(app: &AppHandle) {
     if accel.trim().is_empty() {
         return;
     }
+    if !accelerator_is_safe(&accel) {
+        record_shortcut_error(
+            app,
+            settings::KEY_SHORTCUT_ERROR,
+            "shortcut://error",
+            shortcut_requires_modifier_message(&accel),
+        );
+        return;
+    }
 
     let accel_clone = accel.clone();
     let result = app
@@ -459,12 +512,12 @@ pub fn register_shortcut(app: &AppHandle) {
         }
         Err(_e) => {
             *CURRENT_SHORTCUT.lock().expect("shortcut mutex poisoned") = None;
-            let msg = shortcut_error_message(&accel);
-            let g = crate::db::get();
-            if let Some(conn) = g.as_ref() {
-                let _ = settings::set(conn, settings::KEY_SHORTCUT_ERROR, &msg);
-            }
-            let _ = app.emit("shortcut://error", msg);
+            record_shortcut_error(
+                app,
+                settings::KEY_SHORTCUT_ERROR,
+                "shortcut://error",
+                shortcut_error_message(&accel),
+            );
         }
     }
 }
@@ -501,6 +554,15 @@ pub fn register_main_shortcut(app: &AppHandle) {
     if accel.trim().is_empty() {
         return;
     }
+    if !accelerator_is_safe(&accel) {
+        record_shortcut_error(
+            app,
+            settings::KEY_MAIN_SHORTCUT_ERROR,
+            "mainShortcut://error",
+            shortcut_requires_modifier_message(&accel),
+        );
+        return;
+    }
 
     let accel_clone = accel.clone();
     let result = app
@@ -526,12 +588,12 @@ pub fn register_main_shortcut(app: &AppHandle) {
             *CURRENT_MAIN_SHORTCUT
                 .lock()
                 .expect("main shortcut mutex poisoned") = None;
-            let msg = shortcut_error_message(&accel);
-            let g = crate::db::get();
-            if let Some(conn) = g.as_ref() {
-                let _ = settings::set(conn, settings::KEY_MAIN_SHORTCUT_ERROR, &msg);
-            }
-            let _ = app.emit("mainShortcut://error", msg);
+            record_shortcut_error(
+                app,
+                settings::KEY_MAIN_SHORTCUT_ERROR,
+                "mainShortcut://error",
+                shortcut_error_message(&accel),
+            );
         }
     }
 }
@@ -593,6 +655,23 @@ mod tests {
             main_shortcut_action(false, false, false),
             MainWindowAction::Show
         );
+    }
+
+    #[test]
+    fn accelerator_requires_modifier_or_function_key() {
+        assert!(accelerator_is_safe("Ctrl+Shift+Space"));
+        assert!(accelerator_is_safe("Alt+Space"));
+        assert!(accelerator_is_safe("Super+K"));
+        assert!(accelerator_is_safe("Ctrl+Enter"));
+        assert!(accelerator_is_safe("F5"));
+        assert!(!accelerator_is_safe("5"));
+        assert!(!accelerator_is_safe("A"));
+        assert!(!accelerator_is_safe("Shift+A"));
+        assert!(!accelerator_is_safe("Enter"));
+        assert!(!accelerator_is_safe("F25"));
+        assert!(!accelerator_is_safe("Ctrl"));
+        assert!(!accelerator_is_safe(""));
+        assert!(!accelerator_is_safe("Ctrl++"));
     }
 
     #[test]

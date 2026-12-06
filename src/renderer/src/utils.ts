@@ -1,7 +1,5 @@
 import type { Todo } from '@shared/types'
 
-export const DEFAULT_SHORTCUT = 'Ctrl+Shift+Space'
-
 /** 输入法正在组合候选词。此时 Enter/Esc 属于 IME,不能当作提交/取消处理。 */
 export function isComposingKeyboardEvent(e: { isComposing?: boolean; keyCode?: number }): boolean {
   return e.isComposing === true || e.keyCode === 229
@@ -16,7 +14,10 @@ export type KeyboardCapture = {
 }
 
 export type CaptureResult =
-  { status: 'captured'; accelerator: string } | { status: 'cancel' } | { status: 'waiting' }
+  | { status: 'captured'; accelerator: string }
+  | { status: 'cancel' }
+  | { status: 'waiting' }
+  | { status: 'invalid' }
 
 function mapKey(key: string): string | null {
   switch (key) {
@@ -98,6 +99,11 @@ export function captureAccelerator(e: KeyboardCapture): CaptureResult {
   if (e.metaKey) mods.push('Super')
   const key = mapKey(e.key)
   if (!key) return { status: 'waiting' }
+  // 全局快捷键必须有 Ctrl/Alt/Super,或单按 F1–F24;裸字母/Shift+字母会劫持正常输入。
+  const hasStrongModifier = e.ctrlKey || e.altKey || e.metaKey
+  if (!hasStrongModifier && !/^F([1-9]|1[0-9]|2[0-4])$/.test(key)) {
+    return { status: 'invalid' }
+  }
   return { status: 'captured', accelerator: [...mods, key].join('+') }
 }
 

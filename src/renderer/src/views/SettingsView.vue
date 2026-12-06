@@ -20,6 +20,7 @@ const autostart = ref(false)
 const autostartError = ref<string | null>(null)
 const saved = ref(false)
 const capturing = ref<'shortcut' | 'mainShortcut' | null>(null)
+const captureHint = ref<string | null>(null)
 
 const autoUpdateCheck = ref(true)
 const updateSkipCertCheck = ref(false)
@@ -143,19 +144,30 @@ async function pickDir(): Promise<void> {
 
 function startCapture(target: 'shortcut' | 'mainShortcut'): void {
   capturing.value = target
+  captureHint.value = null
 }
 
 function endCapture(): void {
   capturing.value = null
+  captureHint.value = null
 }
 
 function onCaptureKeydown(e: KeyboardEvent): void {
   if (!capturing.value) return
+  // Tab 放行:不把焦点导航吞成快捷键,也避免用户被困在录制按钮上。
+  if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    endCapture()
+    return
+  }
   e.preventDefault()
   e.stopPropagation()
   const res = captureAccelerator(e)
   if (res.status === 'cancel') {
     endCapture()
+    return
+  }
+  if (res.status === 'invalid') {
+    captureHint.value = '请使用 Ctrl / Alt / Super 组合键，或单按 F1–F24'
     return
   }
   if (res.status === 'captured') {
@@ -229,6 +241,7 @@ onBeforeUnmount(() => {
         <em class="hint">主窗口在前台时按下隐藏到托盘，其他情况唤出并聚焦</em>
       </label>
       <p v-if="mainShortcutError" class="error">{{ mainShortcutError }}</p>
+      <p v-if="captureHint" class="error">{{ captureHint }}</p>
 
       <label class="field wide">
         <span>导出目录</span>

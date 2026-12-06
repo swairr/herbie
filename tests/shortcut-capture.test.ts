@@ -51,11 +51,20 @@ describe('captureAccelerator', () => {
     })
   })
 
-  it('keeps digits, F-keys and named keys', () => {
-    expect(captureAccelerator(ev('5'))).toEqual({ status: 'captured', accelerator: '5' })
+  it('captures bare function keys but rejects bare keys and shift-only chords', () => {
     expect(captureAccelerator(ev('F5'))).toEqual({ status: 'captured', accelerator: 'F5' })
-    expect(captureAccelerator(ev('Enter'))).toEqual({ status: 'captured', accelerator: 'Enter' })
-    expect(captureAccelerator(ev('PageUp'))).toEqual({ status: 'captured', accelerator: 'PageUp' })
+    expect(captureAccelerator(ev('5'))).toEqual({ status: 'invalid' })
+    expect(captureAccelerator(ev('Enter'))).toEqual({ status: 'invalid' })
+    expect(captureAccelerator(ev('PageUp'))).toEqual({ status: 'invalid' })
+    expect(captureAccelerator(ev('a', { shiftKey: true }))).toEqual({ status: 'invalid' })
+    expect(captureAccelerator(ev('F25'))).toEqual({ status: 'waiting' })
+  })
+
+  it('accepts navigation keys when a strong modifier is held', () => {
+    expect(captureAccelerator(ev('Enter', { ctrlKey: true }))).toEqual({
+      status: 'captured',
+      accelerator: 'Ctrl+Enter'
+    })
   })
 
   it('escapes modifier-looking symbols', () => {
