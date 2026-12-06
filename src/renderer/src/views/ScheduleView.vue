@@ -5,8 +5,8 @@ import { localDateString } from '@shared/time'
 import {
   addLocalDays,
   dayOfMonth,
-  expandGridRange,
   formatPlanLabel,
+  gridRangeIncluding,
   isSlotOverdue,
   layoutDay,
   minutesToTime,
@@ -102,18 +102,21 @@ const journalPlacement = computed(() => placeJournals(journals.value))
 const timedJournals = computed(() => journalPlacement.value.timed)
 const untimedJournals = computed(() => journalPlacement.value.untimed)
 
+const nowMinutes = computed(() => now.value.getHours() * 60 + now.value.getMinutes())
 const range = computed(() =>
-  expandGridRange([
-    ...planBlocks.value.map((b) => ({ startMin: b.startMin, endMin: b.endMin })),
-    ...actualBlocks.value.map((b) => ({ startMin: b.startMin, endMin: b.endMin })),
-    ...timedJournals.value.map((t) => ({ startMin: t.startMin, endMin: t.startMin }))
-  ])
+  gridRangeIncluding(
+    [
+      ...planBlocks.value.map((b) => ({ startMin: b.startMin, endMin: b.endMin })),
+      ...actualBlocks.value.map((b) => ({ startMin: b.startMin, endMin: b.endMin })),
+      ...timedJournals.value.map((t) => ({ startMin: t.startMin, endMin: t.startMin }))
+    ],
+    // 今天始终把此刻纳入网格:凌晨也画得出当前时间线;看其他日期则不加。
+    day.value === today.value ? nowMinutes.value : null
+  )
 )
 const nowLineTop = computed(() => {
   if (day.value !== today.value) return null
-  const minutes = now.value.getHours() * 60 + now.value.getMinutes()
-  if (minutes < range.value.startMin || minutes > range.value.endMin) return null
-  return topFor(minutes, range.value)
+  return topFor(nowMinutes.value, range.value)
 })
 
 const showPlan = computed(() => !narrow.value || narrowTrack.value === 'plan')
@@ -378,10 +381,24 @@ function onMediaChange(): void {
 function onVisibility(): void {
   if (document.hidden) return
   now.value = new Date()
-  void refresh()
+  // 从托盘/最小化回来等同一次「打开」:时间线的当前位置若已滚出视野,重新定位。
+  void refresh().then(async () => {
+    await nextTick()
+    revealCurrentTime()
+  })
 }
 
-/** 打开/切日时把当前时刻放进时间线可视范围(约上 1/3 处);查看其他日期则回到顶部。 */
+/** 回到前台时当前时刻不在可视范围内才滚动,已在视野内则不动,避免打断正在看的时段。 */
+function revealCurrentTime(): void {
+  if (day.value !== today.value) return
+  const el = timelineScrollEl.value
+  if (!el) return
+  const top = topFor(nowMinutes.value, range.value)
+  if (top >= el.scrollTop && top <= el.scrollTop + el.clientHeight) return
+  scrollToCurrentTime()
+}
+
+/** 打开/切日/回到前台时把当前时刻放进时间线可视范围(约上 1/3 处);查看其他日期则回到顶部。 */
 function scrollToCurrentTime(): void {
   const el = timelineScrollEl.value
   if (!el) return
@@ -389,8 +406,7 @@ function scrollToCurrentTime(): void {
     el.scrollTop = 0
     return
   }
-  const minutes = now.value.getHours() * 60 + now.value.getMinutes()
-  const target = topFor(minutes, range.value) - el.clientHeight * 0.35
+  const target = topFor(nowMinutes.value, range.value) - el.clientHeight * 0.35
   const max = Math.max(0, el.scrollHeight - el.clientHeight)
   el.scrollTop = Math.min(Math.max(0, target), max)
 }

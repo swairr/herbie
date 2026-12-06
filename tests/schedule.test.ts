@@ -13,6 +13,7 @@ import {
   layoutDay,
   gridRange,
   expandGridRange,
+  gridRangeIncluding,
   dragSelection,
   DEFAULT_GRID_START_MIN,
   DEFAULT_GRID_END_MIN
@@ -230,6 +231,36 @@ describe('gridRange', () => {
   it('expands for point intervals such as timed journal entries', () => {
     expect(expandGridRange([{ startMin: 5 * 60 + 10, endMin: 5 * 60 + 10 }])).toEqual({
       startMin: 5 * 60,
+      endMin: DEFAULT_GRID_END_MIN
+    })
+  })
+})
+
+describe('gridRangeIncluding', () => {
+  it('extends before 06:00 so the current-time line can be drawn', () => {
+    expect(gridRangeIncluding([], 2 * 60 + 15)).toEqual({
+      startMin: 2 * 60,
+      endMin: DEFAULT_GRID_END_MIN
+    })
+  })
+
+  it('keeps the default range when the minute is already inside it', () => {
+    expect(gridRangeIncluding([], 14 * 60)).toEqual({
+      startMin: DEFAULT_GRID_START_MIN,
+      endMin: DEFAULT_GRID_END_MIN
+    })
+  })
+
+  it('ignores a missing minute', () => {
+    expect(gridRangeIncluding([{ startMin: 9 * 60, endMin: 10 * 60 }], null)).toEqual({
+      startMin: DEFAULT_GRID_START_MIN,
+      endMin: DEFAULT_GRID_END_MIN
+    })
+  })
+
+  it('still expands for other intervals', () => {
+    expect(gridRangeIncluding([{ startMin: 22 * 60 + 30, endMin: 23 * 60 }], 4 * 60)).toEqual({
+      startMin: 4 * 60,
       endMin: DEFAULT_GRID_END_MIN
     })
   })

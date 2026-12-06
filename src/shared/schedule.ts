@@ -256,6 +256,19 @@ export function expandGridRange(intervals: MinuteRange[]): { startMin: number; e
   return { startMin: start, endMin: end }
 }
 
+/**
+ * 在时间轴范围里额外纳入一个时刻(通常传当前时刻的分钟数)。
+ * 用于「今天」始终能画出当前时间线:凌晨等默认范围 06:00–24:00 之外也不落空。
+ * `minute` 为 `null` 或不合法时等价于 `expandGridRange`。
+ */
+export function gridRangeIncluding(
+  intervals: MinuteRange[],
+  minute: number | null
+): { startMin: number; endMin: number } {
+  if (minute === null || !Number.isFinite(minute)) return expandGridRange(intervals)
+  return expandGridRange([...intervals, { startMin: minute, endMin: minute }])
+}
+
 /** 当天有时间段待办的展示范围(保留旧签名,内部走 `expandGridRange`)。 */
 export function gridRange(todos: Todo[]): { startMin: number; endMin: number } {
   const intervals: MinuteRange[] = []
