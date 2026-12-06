@@ -118,7 +118,7 @@ pub fn tray_update_label(state: &UpdateState) -> String {
                 && built_at.as_bytes()[7] == b'-'
             {
                 // 仅 ASCII 前缀为 `YYYY-MM-DD` 时才截取;非字符边界(异常 builtAt)回退全串,
-                // 避免字节切片 panic(release 为 panic=abort)。
+                // 避免字节切片 panic。
                 built_at.get(0..10).unwrap_or(built_at.as_str())
             } else {
                 built_at.as_str()

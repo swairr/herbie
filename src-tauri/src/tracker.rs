@@ -22,7 +22,6 @@ use serde::Serialize;
 use crate::hook::{HookNotifier, WinHookEvent};
 use crate::segment::{self, OpenSegmentInput, SegmentKind};
 use crate::settings;
-use crate::todos::now_iso;
 
 const IDLE_PROCESS: &str = "[idle]";
 const DEFAULT_THRESHOLD_SEC: u64 = 300;
@@ -115,6 +114,8 @@ struct TrackerState {
     started: bool,
     enabled: bool,
     enabled_at: Option<DateTime<Local>>,
+    /// 锁屏/挂起/解锁后,下一次 idle 段的起点不得早于此时刻(避免与已关闭的活动段重叠)。
+    idle_clamp_at: Option<DateTime<Local>>,
 }
 
 pub struct Tracker {
@@ -130,6 +131,7 @@ impl Tracker {
                 started: false,
                 enabled: true,
                 enabled_at: None,
+                idle_clamp_at: None,
             })),
         }
     }
@@ -179,6 +181,12 @@ impl Tracker {
                     last_input = at;
                 }
             }
+            if let Some(at) = st.idle_clamp_at {
+                let at = at.with_timezone(&Utc);
+                if last_input < at {
+                    last_input = at;
+                }
+            }
             let last_input_iso = crate::time::iso_utc_z_millis(last_input);
             conn.lock_conn(|c| {
                 if let Err(err) = segment::close_open(c, &last_input_iso) {
@@ -196,6 +204,7 @@ impl Tracker {
                 );
             });
             st.was_idle = true;
+            st.idle_clamp_at = None;
         } else if idle_sec == 0 && st.was_idle {
             // 从 idle 返岗:用"当前时刻"关闭开放 idle 段。
             let iso = crate::time::iso_utc_z_millis(now.with_timezone(&Utc));
@@ -206,49 +215,54 @@ impl Tracker {
             });
             st.was_idle = false;
         }
+        // 用户有输入:锁屏/挂起留下的 idle 起点钳制不再需要。
+        if idle_sec == 0 {
+            st.idle_clamp_at = None;
+        }
         // 首次 poll 后 enabled_at 使命完成(普通空闲回填继续用真实最后输入时刻)。
         st.enabled_at = None;
     }
 
     /// 翻译 TS `onPower(name)`。suspend/lock 关当前开放段并清 wasIdle;
     /// resume/unlock 仅清 wasIdle(不开新段,段由后续前台事件自然开)。
-    /// 用 `todos::now_iso()` 关段(等价 TS `deps.now().toISOString()`;时间戳在测试中无断言)。
-    pub fn on_power<C: ConnAccess>(
-        &self,
-        conn: &C,
-        _deps: &mut impl TrackerDeps,
-        name: PowerEvent,
-    ) {
+    ///
+    /// 两种事件都记录 `idle_clamp_at`:锁屏前若已空闲一段时间,下一次 poll 的
+    /// 「最后输入时刻」会早于锁屏时刻,若不钳制会与刚关闭的活动段重复计时。
+    /// 时间统一取注入的 `deps.now_local()`(不再混用 `todos::now_iso()`)。
+    pub fn on_power<C: ConnAccess>(&self, conn: &C, deps: &mut impl TrackerDeps, name: PowerEvent) {
         let mut st = self.state.lock().expect("state poisoned");
         if !st.enabled {
             return;
         }
         match name {
             PowerEvent::Suspend | PowerEvent::SessionLock => {
-                let iso = now_iso();
+                let now = deps.now_local();
+                let iso = crate::time::iso_utc_z_millis(now.with_timezone(&Utc));
                 conn.lock_conn(|c| {
                     if let Err(err) = segment::close_open(c, &iso) {
                         eprintln!("[tracker] 电源事件关闭开放段失败: {err}");
                     }
                 });
                 st.was_idle = false;
+                st.idle_clamp_at = Some(now);
             }
             PowerEvent::Resume | PowerEvent::SessionUnlock => {
                 st.was_idle = false;
+                st.idle_clamp_at = Some(deps.now_local());
             }
         }
     }
 
     /// 翻译 TS `setOffWork(on)`。on && !offWork → 关开放段 + 置 offWork + 清 wasIdle;
     /// !on && offWork → 仅清 offWork。
-    pub fn set_off_work<C: ConnAccess>(&self, conn: &C, _deps: &mut impl TrackerDeps, on: bool) {
+    pub fn set_off_work<C: ConnAccess>(&self, conn: &C, deps: &mut impl TrackerDeps, on: bool) {
         let mut st = self.state.lock().expect("state poisoned");
         // 活动记录关闭时「下班」入口已隐藏/禁用;此处防御性忽略,避免写入关段。
         if !st.enabled {
             return;
         }
         if on && !st.off_work {
-            let iso = now_iso();
+            let iso = crate::time::iso_utc_z_millis(deps.now_local().with_timezone(&Utc));
             conn.lock_conn(|c| {
                 if let Err(err) = segment::close_open(c, &iso) {
                     eprintln!("[tracker] 进入下班时关闭开放段失败: {err}");
@@ -277,6 +291,7 @@ impl Tracker {
             st.off_work = false;
             st.was_idle = false;
             st.enabled_at = Some(deps.now_local());
+            st.idle_clamp_at = None;
         } else {
             let iso = crate::time::iso_utc_z_millis(deps.now_local().with_timezone(&Utc));
             conn.lock_conn(|c| {
@@ -288,6 +303,7 @@ impl Tracker {
             st.off_work = false;
             st.was_idle = false;
             st.enabled_at = None;
+            st.idle_clamp_at = None;
         }
     }
 
@@ -352,6 +368,7 @@ impl<R: HookNotifier> HookNotifier for GatedNotifier<R> {
 mod tests {
     use super::*;
     use crate::migrations::run_migrations;
+    use crate::todos::now_iso;
     use chrono::TimeZone;
     use rusqlite::Connection;
 
@@ -519,6 +536,60 @@ mod tests {
     }
 
     // ⑤off-work 期间 idle poll 写 0 段;idle 归 0 清 offWork。
+    fn open_activity_at(conn: &std::sync::Arc<Mutex<Connection>>, start: &str) {
+        with_conn(conn, |c| {
+            segment::open_segment(
+                c,
+                &OpenSegmentInput {
+                    process_name: "a.exe".into(),
+                    title: String::new(),
+                    kind: None,
+                    todo_id: None,
+                    start_at: Some(start.into()),
+                },
+            )
+            .unwrap()
+        });
+    }
+
+    #[test]
+    fn lock_while_idle_starts_idle_segment_at_lock_time() {
+        let (conn, ca) = make();
+        open_activity_at(&conn, "2026-08-03T10:00:00.000Z");
+        let mut deps = FakeDeps::new();
+        deps.set_idle(600);
+        deps.advance(600_000); // 10:10 锁屏,最后输入仍是 10:00
+        let t = Tracker::new();
+        t.on_power(&*ca, &mut deps, PowerEvent::SessionLock);
+        t.poll(&*ca, &mut deps);
+
+        let rows = with_conn(&conn, |c| segment::list_all(c).unwrap());
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].end_at.as_deref(), Some("2026-08-03T10:10:00.000Z"));
+        assert_eq!(rows[1].kind, SegmentKind::Idle);
+        // 不能从最后一次输入(10:00)起算,否则与已关闭的活动段重叠 10 分钟。
+        assert_eq!(rows[1].start_at, "2026-08-03T10:10:00.000Z");
+    }
+
+    #[test]
+    fn unlock_while_idle_starts_idle_segment_at_unlock_time() {
+        let (conn, ca) = make();
+        open_activity_at(&conn, "2026-08-03T10:00:00.000Z");
+        let mut deps = FakeDeps::new();
+        deps.set_idle(600);
+        deps.advance(600_000);
+        let t = Tracker::new();
+        t.on_power(&*ca, &mut deps, PowerEvent::SessionLock);
+        deps.advance(600_000); // 10:20 解锁,期间无输入
+        t.on_power(&*ca, &mut deps, PowerEvent::SessionUnlock);
+        t.poll(&*ca, &mut deps);
+
+        let rows = with_conn(&conn, |c| segment::list_all(c).unwrap());
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].kind, SegmentKind::Idle);
+        assert_eq!(rows[1].start_at, "2026-08-03T10:20:00.000Z");
+    }
+
     #[test]
     fn poll_writes_tracker_heartbeat() {
         let (conn, ca) = make();

@@ -43,7 +43,7 @@ windows = { version = "0.61", features = [
 ] }
 
 [profile.release]
-panic = "abort"
+# 保留 unwind:前台/电源原生回调依赖 catch_unwind 隔离业务 panic,abort 会让隔离失效。
 codegen-units = 1
 lto = true
 opt-level = "s"

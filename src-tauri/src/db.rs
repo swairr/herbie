@@ -21,7 +21,9 @@ static DB: std::sync::Mutex<Option<Connection>> = std::sync::Mutex::new(None);
 /// 取全局连接的互斥守卫。仓储层不自行调用本函数(避免重入);命令层先调用本函数,
 /// 再将守卫内的 `&Connection` 传入仓储函数。
 pub fn get() -> std::sync::MutexGuard<'static, Option<Connection>> {
-    DB.lock().expect("DB mutex poisoned")
+    // panic 后恢复毒化守卫:连接本身由 SQLite 保证一致(未提交事务在 drop 时回滚),
+    // 不应因一次命令 panic 让所有后续命令永久不可用。
+    DB.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// 打开文件库:启用 foreign_keys + WAL + busy_timeout、应用迁移、装入全局。
