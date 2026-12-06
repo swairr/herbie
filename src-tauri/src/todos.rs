@@ -234,14 +234,16 @@ pub fn soft_delete_todo(conn: &Connection, id: &str) -> rusqlite::Result<()> {
 /// 相邻 sortOrder 间隙低于该阈值时整体重排为 1..n(防反复取中点耗尽浮点精度)。
 const MIN_GAP: f64 = 1e-6;
 
-/// pending 的当前展示顺序(id + sortOrder)。直接复用 `list_todos` 的结果作为唯一事实来源,
-/// 避免与展示排序出现两份实现漂移(拖拽落点依赖此顺序)。
+/// pending 的当前展示顺序(id + sortOrder)。只查排序需要的两列,避免每次拖拽
+/// `SELECT *` 拉取全部列(含已完成/详情);顺序与 `list_todos` 的 pending 分支一致。
 fn pending_order(conn: &Connection) -> rusqlite::Result<Vec<(String, f64)>> {
-    Ok(list_todos(conn, None)?
-        .into_iter()
-        .filter(|t| t.completed_at.is_none())
-        .map(|t| (t.id, t.sort_order))
-        .collect())
+    let mut stmt = conn.prepare(
+        "SELECT id, sortOrder FROM todos
+         WHERE deletedAt IS NULL AND completedAt IS NULL
+         ORDER BY sortOrder ASC, createdAt DESC",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
 }
 
 /// `moveTodo(id, beforeId)`:把 pending 待办 `id` 移到 `before` 之前(`before`=None 移到末尾),
@@ -314,12 +316,10 @@ fn clean_optional(v: &Option<String>) -> Option<String> {
 }
 
 /// 校验并规范化为零填充的本地自然日 `YYYY-MM-DD`。
-/// 复用 `day_bounds` 的溢出规范化(如 `2026-02-30` → `2026-03-02`),保证
+/// 复用 `time::normalize_local_date` 的溢出规范化(如 `2026-02-30` → `2026-03-02`),保证
 /// `plannedDate` 的字典序比较与范围查询可靠。
 fn normalize_planned_day(raw: &str) -> Option<String> {
-    let bounds = crate::time::day_bounds(raw)?;
-    let dt = chrono::DateTime::<Utc>::from_timestamp_millis(bounds.start_ms)?;
-    Some(crate::time::local_date_string(dt))
+    crate::time::normalize_local_date(raw)
 }
 
 /// `scheduleTodo(id, slot)`:校验并整体替换计划时段;传空即清除。
@@ -791,6 +791,19 @@ mod tests {
         assert_eq!(
             pending_ids(&conn),
             vec![c.id.clone(), b.id.clone(), a.id.clone()]
+        );
+    }
+
+    #[test]
+    fn pending_order_only_returns_pending_rows() {
+        let mut conn = make();
+        let (a, b, c) = make_abc(&mut conn);
+        toggle_todo(&conn, &b.id, true).unwrap();
+        soft_delete_todo(&conn, &a.id).unwrap();
+        let order = pending_order(&conn).unwrap();
+        assert_eq!(
+            order.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+            vec![c.id.as_str()]
         );
     }
 

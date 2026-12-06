@@ -17,7 +17,7 @@ use serde::de::Error as DeError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::time::{day_bounds, local_date_string, local_hhmm, normalize_time_of_day};
+use crate::time::{local_date_string, local_hhmm, normalize_local_date, normalize_time_of_day};
 use crate::todos::now_iso;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -162,7 +162,7 @@ pub fn list_journals(conn: &Connection, day: &str) -> rusqlite::Result<Vec<Journ
     Ok(list)
 }
 
-/// `createJournal(input)`:body 空则 Err;date 缺省/空串 → 本地今天;`day_bounds` 校验;
+/// `createJournal(input)`:body 空则 Err;date 缺省/空串 → 本地今天;date 规范化为 `YYYY-MM-DD`;
 /// title 空 → None 否则 trim;id=uuid;now=now_iso;事务 INSERT + updateJournalLabels(parseLabels(body));回读。
 pub fn create_journal(conn: &mut Connection, input: &JournalInput) -> Result<JournalEntry, String> {
     let body = input.body.as_deref().unwrap_or("");
@@ -170,12 +170,11 @@ pub fn create_journal(conn: &mut Connection, input: &JournalInput) -> Result<Jou
         return Err("journal body must not be empty".to_string());
     }
     let date = match &input.date {
-        Some(d) if !d.trim().is_empty() => d.trim().to_string(),
+        Some(d) if !d.trim().is_empty() => {
+            normalize_local_date(d.trim()).ok_or_else(|| format!("invalid date: {}", d.trim()))?
+        }
         _ => local_date_string(Utc::now()),
     };
-    if day_bounds(&date).is_none() {
-        return Err(format!("invalid date: {date}"));
-    }
     let title_raw = input.title.as_deref().unwrap_or("");
     let title: Option<String> = {
         let t = title_raw.trim();
@@ -210,7 +209,7 @@ pub fn create_journal(conn: &mut Connection, input: &JournalInput) -> Result<Jou
 }
 
 /// `updateJournal(id, patch)`:无则 Err("journal not found: {id}");title 三态;body 有则
-/// 空则 Err 否则用;date 用 patch ?? existing(day_bounds 校验);now;事务 UPDATE +
+/// 空则 Err 否则用;date 用 patch ?? existing(规范化为 YYYY-MM-DD);now;事务 UPDATE +
 /// updateJournalLabels(parseLabels(body));回读。
 pub fn update_journal(
     conn: &mut Connection,
@@ -232,16 +231,15 @@ pub fn update_journal(
         None => existing.body.clone(),
     };
     let date = match &patch.date {
-        Some(d) => d.clone(),
+        Some(d) => {
+            normalize_local_date(d.trim()).ok_or_else(|| format!("invalid date: {}", d.trim()))?
+        }
         None => existing.date.clone(),
     };
     let time = match &patch.time {
         None => existing.time.clone(),
         Some(t) => t.clone(),
     };
-    if day_bounds(&date).is_none() {
-        return Err(format!("invalid date: {date}"));
-    }
     let now = now_iso();
     let labels = crate::labels::parse_labels(&body);
     {
@@ -389,6 +387,39 @@ mod tests {
             },
         );
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn normalizes_non_canonical_and_overflow_dates_before_storing() {
+        let mut conn = make();
+        let a = create_journal(
+            &mut conn,
+            &JournalInput {
+                title: None,
+                body: Some("x".into()),
+                date: Some("2026-2-3".into()),
+                time: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(a.date, "2026-02-03");
+        assert_eq!(
+            ids(list_journals(&conn, "2026-02-03").unwrap()),
+            vec![a.id.clone()]
+        );
+        let updated = update_journal(
+            &mut conn,
+            &a.id,
+            &JournalPatch {
+                title: None,
+                body: None,
+                date: Some("2026-02-30".into()),
+                time: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.date, "2026-03-02");
+        assert_eq!(ids(list_journals(&conn, "2026-03-02").unwrap()), vec![a.id]);
     }
 
     #[test]

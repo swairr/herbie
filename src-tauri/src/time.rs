@@ -60,6 +60,12 @@ fn local_date_parts(local_date: &str) -> Option<NaiveDate> {
     NaiveDate::from_ymd_opt(y, m, 1)?.checked_add_signed(chrono::Duration::days(i64::from(d) - 1))
 }
 
+/// `YYYY-MM-DD` → 规范化日期串(零填充、溢出日按 JS 滚动,如 `2026-02-30` → `2026-03-02`)。
+/// 非法输入返回 `None`;todos 的计划日与 journal 的 date 共用这一入口。
+pub fn normalize_local_date(raw: &str) -> Option<String> {
+    local_date_parts(raw).map(|d| d.format("%Y-%m-%d").to_string())
+}
+
 /// 在指定时区计算本地自然日 `[start, end)` 的边界。生产代码用 [`day_bounds`] 的
 /// 运行时本地时区;泛型版本供固定时区(夏令时)测试使用。
 pub fn day_bounds_in<Tz: TimeZone>(tz: &Tz, local_date: &str) -> Option<DayBounds> {
@@ -199,6 +205,20 @@ mod tests {
             .single()
             .unwrap()
             .with_timezone(&Utc)
+    }
+
+    #[test]
+    fn normalizes_local_dates_like_js() {
+        assert_eq!(
+            normalize_local_date("2026-2-3").as_deref(),
+            Some("2026-02-03")
+        );
+        assert_eq!(
+            normalize_local_date("2026-02-30").as_deref(),
+            Some("2026-03-02")
+        );
+        assert_eq!(normalize_local_date("2026-13-01"), None);
+        assert_eq!(normalize_local_date("bad"), None);
     }
 
     #[test]
