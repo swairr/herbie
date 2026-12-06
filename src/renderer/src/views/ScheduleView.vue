@@ -18,7 +18,7 @@ import {
   type MinuteRange
 } from '@shared/schedule'
 import { actualMsByTodo, aggregateDaySegments, placeJournals } from '@shared/timeline'
-import { groupItems, isComposingKeyboardEvent } from '../utils'
+import { groupItems, isComposingKeyboardEvent, journalHead } from '../utils'
 import { useAddTodo } from '../composables/useAddTodo'
 import { activityEnabled } from '../composables/useActivityEnabled'
 import {
@@ -122,7 +122,7 @@ const range = computed(() =>
   gridRangeIncluding(
     [
       ...planBlocks.value.map((b) => ({ startMin: b.startMin, endMin: b.endMin })),
-      ...actualBlocks.value.map((b) => ({ startMin: b.startMin, endMin: b.endMin })),
+      ...visibleActualBlocks.value.map((b) => ({ startMin: b.startMin, endMin: b.endMin })),
       ...timedJournals.value.map((t) => ({ startMin: t.startMin, endMin: t.startMin }))
     ],
     // 今天始终把此刻纳入网格:凌晨也画得出当前时间线;看其他日期则不加。
@@ -174,12 +174,6 @@ function isOverdue(t: Todo): boolean {
 
 function planLabel(t: Todo): string {
   return formatPlanLabel(t, today.value)
-}
-
-function journalHead(e: JournalEntry): string {
-  if (e.title && e.title.trim()) return e.title.trim()
-  const idx = e.body.indexOf('\n')
-  return (idx === -1 ? e.body : e.body.slice(0, idx)).trim() || '(无内容)'
 }
 
 function flashError(e: unknown): void {

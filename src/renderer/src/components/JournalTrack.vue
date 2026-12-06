@@ -4,6 +4,7 @@ import type { JournalEntry } from '@shared/types'
 import { layoutRanges, minutesToTime, type MinuteRange } from '@shared/schedule'
 import type { TimedJournal } from '@shared/timeline'
 import { MIN_JOURNAL_BLOCK_PX, topFor } from '../timeline-geometry'
+import { journalHead } from '../utils'
 
 // 日志窄轨:只有当天带时刻的 Journal Entry 出现;无时刻日志留在「全天」区。
 // 窄屏时折叠为列表(见 `narrow`),桌面宽度下按时刻定位。
@@ -29,12 +30,6 @@ const positioned = computed(() =>
     MIN_JOURNAL_BLOCK_PX / props.pxPerMin
   )
 )
-
-function head(e: JournalEntry): string {
-  if (e.title && e.title.trim()) return e.title.trim()
-  const idx = e.body.indexOf('\n')
-  return (idx === -1 ? e.body : e.body.slice(0, idx)).trim() || '(无内容)'
-}
 </script>
 
 <template>
@@ -46,7 +41,7 @@ function head(e: JournalEntry): string {
       @click="emit('open', item.entry)"
     >
       <span class="jtime">{{ minutesToTime(item.startMin) }}</span>
-      <span class="jhead">{{ head(item.entry) }}</span>
+      <span class="jhead">{{ journalHead(item.entry) }}</span>
     </button>
     <p v-if="items.length === 0" class="empty-hint">无时刻日志在下方「全天」区</p>
   </div>
@@ -64,7 +59,7 @@ function head(e: JournalEntry): string {
       @click="emit('open', p.item.entry)"
     >
       <span class="jtime">{{ minutesToTime(p.startMin) }}</span>
-      <span class="jhead">{{ head(p.item.entry) }}</span>
+      <span class="jhead">{{ journalHead(p.item.entry) }}</span>
     </article>
     <p v-if="items.length === 0" class="empty-hint">当天没有带时刻的日志</p>
   </template>

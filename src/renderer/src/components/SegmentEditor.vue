@@ -31,6 +31,18 @@ function titleOf(id: string): string {
   return props.todos.find((t) => t.id === id)?.title ?? ''
 }
 
+function onQueryInput(): void {
+  // 搜索词与已关联 todo 不一致时立即解除关联,避免保存时写回旧 todo。
+  const selectedTitle = todoId.value ? titleOf(todoId.value) : ''
+  if (query.value !== selectedTitle) todoId.value = null
+  menuOpen.value = true
+}
+
+function onQueryBlur(): void {
+  // 延迟关闭,给候选项 click 留出时间。
+  setTimeout(() => (menuOpen.value = false), 120)
+}
+
 function pick(t: Todo): void {
   todoId.value = t.id
   query.value = t.title
@@ -80,7 +92,9 @@ async function save(): Promise<void> {
           v-model="query"
           spellcheck="false"
           placeholder="搜索 Todo…"
+          @input="onQueryInput"
           @focus="menuOpen = true"
+          @blur="onQueryBlur"
         />
         <div v-if="menuOpen" class="todo-menu">
           <button v-for="t in options" :key="t.id" @click="pick(t)">{{ t.title }}</button>

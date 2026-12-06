@@ -5,6 +5,7 @@ import { formatLocalShort, localDateString } from '@shared/time'
 import { parseLabels } from '@shared/labels'
 import JournalEditor from '../components/JournalEditor.vue'
 import { useErrorToast } from '../composables/useErrorToast'
+import { journalHead } from '../utils'
 
 const entries = ref<JournalEntry[]>([])
 const day = ref(todayLocal())
@@ -65,16 +66,6 @@ async function remove(e: JournalEntry): Promise<void> {
   }
 }
 
-function entryHead(e: JournalEntry): string {
-  if (e.title && e.title.trim()) return e.title
-  return firstLine(e.body)
-}
-
-function firstLine(body: string): string {
-  const idx = body.indexOf('\n')
-  return (idx === -1 ? body : body.slice(0, idx)).trim() || '(无内容)'
-}
-
 function labelList(e: JournalEntry): string[] {
   return parseLabels(e.body)
 }
@@ -131,7 +122,7 @@ onMounted(refresh)
         <div class="entry-head">
           <span class="entry-title">
             <span v-if="e.time" class="entry-time">{{ e.time }}</span>
-            {{ entryHead(e) }}
+            {{ journalHead(e) }}
           </span>
           <button class="danger sm" @click.stop="remove(e)">删除</button>
         </div>

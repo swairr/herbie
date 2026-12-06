@@ -1,4 +1,4 @@
-import type { Todo } from '@shared/types'
+import type { JournalEntry, Todo } from '@shared/types'
 
 /** 输入法正在组合候选词。此时 Enter/Esc 属于 IME,不能当作提交/取消处理。 */
 export function isComposingKeyboardEvent(e: { isComposing?: boolean; keyCode?: number }): boolean {
@@ -105,6 +105,13 @@ export function captureAccelerator(e: KeyboardCapture): CaptureResult {
     return { status: 'invalid' }
   }
   return { status: 'captured', accelerator: [...mods, key].join('+') }
+}
+
+/** 日志标题:优先 title,否则取正文首行;空内容回退占位。 */
+export function journalHead(entry: Pick<JournalEntry, 'title' | 'body'>): string {
+  if (entry.title && entry.title.trim()) return entry.title.trim()
+  const idx = entry.body.indexOf('\n')
+  return (idx === -1 ? entry.body : entry.body.slice(0, idx)).trim() || '(无内容)'
 }
 
 export function groupItems(todos: Todo[]): { pending: Todo[]; done: Todo[] } {

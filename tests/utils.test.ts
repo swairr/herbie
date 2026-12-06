@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { splitLinks, groupItems, isComposingKeyboardEvent } from '../src/renderer/src/utils'
+import {
+  splitLinks,
+  groupItems,
+  isComposingKeyboardEvent,
+  journalHead
+} from '../src/renderer/src/utils'
 import type { Todo } from '@shared/types'
 
 function make(partial: Partial<Todo>): Todo {
@@ -95,5 +100,19 @@ describe('isComposingKeyboardEvent', () => {
   it('passes normal key events through', () => {
     expect(isComposingKeyboardEvent({ isComposing: false, keyCode: 13 })).toBe(false)
     expect(isComposingKeyboardEvent({})).toBe(false)
+  })
+})
+
+describe('journalHead', () => {
+  it('prefers a trimmed title', () => {
+    expect(journalHead({ title: '  Meeting  ', body: 'body' })).toBe('Meeting')
+  })
+
+  it('falls back to the first body line', () => {
+    expect(journalHead({ title: null, body: 'first\nsecond' })).toBe('first')
+  })
+
+  it('uses a placeholder when empty', () => {
+    expect(journalHead({ title: '   ', body: '\nsecond' })).toBe('(无内容)')
   })
 })
