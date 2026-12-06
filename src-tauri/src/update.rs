@@ -146,22 +146,49 @@ pub fn leftover_new_exe_path(exe: &std::path::Path) -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from("herbie_new.exe"))
 }
 
+/// 更新包地址白名单:只接受 GitHub Release 的 https 地址(或 GitHub CDN 重定向目标),
+/// 防止被篡改的清单把下载指向任意主机。
+pub fn is_allowed_update_url(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    if parsed.scheme() != "https" {
+        return false;
+    }
+    match parsed.host_str() {
+        Some("github.com") => parsed
+            .path()
+            .starts_with("/swairr/herbie/releases/download/"),
+        Some("objects.githubusercontent.com") => true,
+        _ => false,
+    }
+}
+
 /// PowerShell 单引号字符串;路径中的 `'` 按 PowerShell 语法翻倍转义。
 fn pwsh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
 /// 生成更新助手脚本(单测覆盖):等待旧进程退出 → 移动新 exe(move 失败重试 3×2s)→
-/// 启动新 exe。helper 由 `powershell` 直接 spawn,与父进程分离,父进程 `app.exit(0)`
-/// 后继续运行。
-pub fn build_helper_script(exe: &std::path::Path, new: &std::path::Path, pid: u32) -> String {
+/// 启动新 exe。失败时把原因追加到 `log` 并重新启动旧 exe,避免「点更新后应用消失」。
+/// helper 由 `powershell` 直接 spawn,与父进程分离,父进程 `app.exit(0)` 后继续运行。
+pub fn build_helper_script(
+    exe: &std::path::Path,
+    new: &std::path::Path,
+    pid: u32,
+    log: &std::path::Path,
+) -> String {
     let exe_q = pwsh_quote(&exe.to_string_lossy());
     let new_q = pwsh_quote(&new.to_string_lossy());
+    let log_q = pwsh_quote(&log.to_string_lossy());
     format!(
-        "Wait-Process -Id {pid}; \
+        "$log={log_q}; \
+         function Write-Log($m) {{ Add-Content -Path $log -Value $m -ErrorAction SilentlyContinue }}; \
+         Wait-Process -Id {pid}; \
          $moved=$false; \
          for ($i=0; $i -lt 3; $i++) {{ try {{ Move-Item -Force {new_q} {exe_q} -ErrorAction Stop; $moved=$true; break }} catch {{ Start-Sleep -Seconds 2 }} }}; \
-         if (-not $moved -and (Test-Path {new_q})) {{ exit 1 }}; \
+         if (-not $moved) {{ Write-Log ('update failed: cannot replace ' + {exe_q}); Start-Process {exe_q}; exit 1 }}; \
+         Write-Log ('update replaced: ' + {exe_q}); \
          Start-Process {exe_q}"
     )
 }
@@ -438,6 +465,16 @@ pub fn update_apply(app: AppHandle) -> Result<(), String> {
 }
 
 fn apply_inner(app: &AppHandle) {
+    // 关闭证书校验时链路上的中间人可同时篡改清单与哈希:只允许检查,不自动替换。
+    if cert_check_bypassed() {
+        fail(
+            app,
+            "安全策略",
+            "已开启「绕过证书校验」,出于安全考虑不自动替换;请关闭该设置后重试,或手动下载更新"
+                .to_string(),
+        );
+        return;
+    }
     let manifest = match fetch_manifest() {
         Ok(m) => m,
         Err(e) => {
@@ -451,6 +488,17 @@ fn apply_inner(app: &AppHandle) {
     }
     if !is_update_available(build_sha(), &manifest.sha) {
         set_state(app, UpdateState::UpToDate);
+        return;
+    }
+    if !is_allowed_update_url(&manifest.exe_url) {
+        fail(
+            app,
+            "校验下载地址",
+            format!(
+                "更新包地址不在允许的 GitHub Release 范围内: {}",
+                manifest.exe_url
+            ),
+        );
         return;
     }
     let exe = match std::env::current_exe() {
@@ -518,7 +566,8 @@ fn apply_inner(app: &AppHandle) {
         );
         return;
     }
-    let script = build_helper_script(&exe, &new_exe, std::process::id());
+    let log_path = crate::db::herbie_dir().join("update.log");
+    let script = build_helper_script(&exe, &new_exe, std::process::id(), &log_path);
     if let Err(e) = std::process::Command::new("powershell")
         .arg("-NoProfile")
         .arg("-NonInteractive")
@@ -839,12 +888,38 @@ mod tests {
     fn helper_script_quotes_paths_and_retries_move() {
         let exe = std::path::Path::new("C:\\Users\\O'Brien\\herbie.exe");
         let new = std::path::Path::new("C:\\Users\\O'Brien\\herbie_new.exe");
-        let script = build_helper_script(exe, new, 1234);
+        let log = std::path::Path::new("C:\\Users\\O'Brien\\update.log");
+        let script = build_helper_script(exe, new, 1234, log);
         assert!(script.contains("Wait-Process -Id 1234"));
         // 单引号在 PowerShell 串内翻倍,防止用户目录含撇号时截断命令。
         assert!(script.contains("'C:\\Users\\O''Brien\\herbie_new.exe'"));
         assert!(script.contains("Start-Process 'C:\\Users\\O''Brien\\herbie.exe'"));
+        assert!(script.contains("'C:\\Users\\O''Brien\\update.log'"));
         assert!(script.contains("for ($i=0; $i -lt 3"));
+        // 失败分支必须重启旧 exe 并记录日志,而不是静默退出。
+        assert!(script.contains("update failed: cannot replace"));
+        assert!(script.contains("Write-Log"));
+    }
+
+    #[test]
+    fn update_url_must_be_https_github_release() {
+        assert!(is_allowed_update_url(
+            "https://github.com/swairr/herbie/releases/download/nightly/Herbie.exe"
+        ));
+        assert!(is_allowed_update_url(
+            "https://objects.githubusercontent.com/github-production-release-asset/x"
+        ));
+        assert!(!is_allowed_update_url(
+            "http://github.com/swairr/herbie/releases/download/nightly/Herbie.exe"
+        ));
+        assert!(!is_allowed_update_url(
+            "https://github.com.evil/swairr/herbie/releases/download/x"
+        ));
+        assert!(!is_allowed_update_url(
+            "https://github.com/other/repo/releases/download/x"
+        ));
+        assert!(!is_allowed_update_url("file:///C:/evil.exe"));
+        assert!(!is_allowed_update_url("not a url"));
     }
 
     #[test]
