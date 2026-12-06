@@ -212,6 +212,15 @@ fn transition_for(prev: &mut UpdateState, local: Option<&str>, manifest: &Update
 static UPDATE_STATE: Mutex<UpdateState> = Mutex::new(UpdateState::Idle);
 /// 下载/替换进行中标志(AtomicBool 而非 MutexGuard,guard 不 Send,无法整体移入线程)。
 static APPLY_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
+/// 检查进行中标志:避免设置页连点、自动检查与手动检查并发写状态/网络。
+static CHECK_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
+
+struct CheckGuard;
+impl Drop for CheckGuard {
+    fn drop(&mut self) {
+        CHECK_IN_PROGRESS.store(false, Ordering::SeqCst);
+    }
+}
 
 pub fn get_state() -> UpdateState {
     UPDATE_STATE
@@ -396,11 +405,23 @@ fn check_once(app: &AppHandle, manual: bool) {
 /// 触发一次检查(后台线程执行,结果经 `update://status` 事件推送);返回触发时的状态。
 #[tauri::command]
 pub fn update_check(app: AppHandle) -> Result<UpdateState, String> {
+    if APPLY_IN_PROGRESS.load(Ordering::SeqCst) {
+        return Err("正在下载更新,请稍候".into());
+    }
+    if CHECK_IN_PROGRESS.swap(true, Ordering::SeqCst) {
+        return Err("正在检查更新,请稍候".into());
+    }
     let app2 = app.clone();
-    thread::Builder::new()
+    if let Err(e) = thread::Builder::new()
         .name("herbie-update-check-manual".to_string())
-        .spawn(move || check_once(&app2, true))
-        .map_err(|e| format!("启动检查线程失败: {e}"))?;
+        .spawn(move || {
+            let _guard = CheckGuard;
+            check_once(&app2, true);
+        })
+    {
+        CHECK_IN_PROGRESS.store(false, Ordering::SeqCst);
+        return Err(format!("启动检查线程失败: {e}"));
+    }
     Ok(get_state())
 }
 
@@ -442,6 +463,9 @@ pub fn update_apply(app: AppHandle) -> Result<(), String> {
         UpdateState::Available { .. } => {}
         UpdateState::Downloading { .. } => return Err("正在下载更新,请稍候".into()),
         _ => return Err("当前没有可应用的更新".into()),
+    }
+    if CHECK_IN_PROGRESS.load(Ordering::SeqCst) {
+        return Err("正在检查更新,请稍候".into());
     }
     if APPLY_IN_PROGRESS.swap(true, Ordering::SeqCst) {
         return Err("更新正在进行,请稍候".into());
@@ -719,7 +743,8 @@ pub fn start_update_check_system(app: &AppHandle) {
                     return;
                 }
             }
-            if auto_update_enabled() {
+            if auto_update_enabled() && !CHECK_IN_PROGRESS.swap(true, Ordering::SeqCst) {
+                let _guard = CheckGuard;
                 check_once(&app, false);
             }
             for _ in 0..(24 * 60 * 60) {
@@ -920,6 +945,17 @@ mod tests {
         ));
         assert!(!is_allowed_update_url("file:///C:/evil.exe"));
         assert!(!is_allowed_update_url("not a url"));
+    }
+
+    #[test]
+    fn check_guard_resets_the_in_progress_flag() {
+        CHECK_IN_PROGRESS.store(false, Ordering::SeqCst);
+        assert!(!CHECK_IN_PROGRESS.swap(true, Ordering::SeqCst));
+        {
+            let _guard = CheckGuard;
+            assert!(CHECK_IN_PROGRESS.load(Ordering::SeqCst));
+        }
+        assert!(!CHECK_IN_PROGRESS.load(Ordering::SeqCst));
     }
 
     #[test]
