@@ -36,6 +36,8 @@ tar xzf Herbie-linux-x64.tar.gz
 - `pnpm dev` — 开发模式（Tauri + Vite renderer）
 - `pnpm build` — 构建并打包安装器
 - `pnpm typecheck` / `pnpm lint` / `pnpm test` — 类型检查 / 代码检查 / 单测
+- `pnpm format:check` / `pnpm fmt:rust:check` — Prettier / rustfmt 格式检查
+- `pnpm lint:rust` — Clippy（`-D warnings`）
 - `cargo test --manifest-path src-tauri/Cargo.toml` — Rust 侧单测
 
 ## 待办 / 任务

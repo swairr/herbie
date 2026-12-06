@@ -10,10 +10,13 @@
 - `pnpm build` — 构建并打包 Tauri 安装器（`tauri build`,Windows NSIS）。
 - `pnpm typecheck` — 对 `src/shared` / `tests`（`tsc`）与 renderer（`vue-tsc`）做类型检查;不产出文件。
 - `pnpm lint` — 对 `src/` 与 `tests/` 跑 ESLint（flat config,`eslint.config.mjs`）。
+- `pnpm lint:rust` — 跑 `cargo clippy --all-targets -- -D warnings`（告警即失败）。
+- `pnpm format` / `pnpm format:check` — Prettier 格式化 / 检查全仓（忽略规则见 `.prettierignore`）。
+- `pnpm fmt:rust` / `pnpm fmt:rust:check` — `cargo fmt` 格式化 / 检查。
 - `pnpm test` — 跑一次 Vitest,纯 Node 环境（保留的 shared 纯函数测试 + 双实现点夹具对拍）。
 - `pnpm test:watch` — Vitest watch 模式。
 - `pnpm build:renderer` — 单独构建 renderer 到 `dist/renderer`（vite,`vite.renderer.config.ts`）。
-- `cargo test --manifest-path src-tauri/Cargo.toml` — 跑 Rust 侧全部单测（当前 154 条;Windows 与 Linux 均可跑）。
+- `cargo test --manifest-path src-tauri/Cargo.toml` — 跑 Rust 侧全部单测（当前 168 条;Windows 与 Linux 均可跑）。
 - Linux 绿色版打包：`pnpm tauri build --no-bundle` + CI `build-linux` action（tar.gz:二进制 + `.desktop` + 图标）。
 - `pnpm tauri ...` — 透传 Tauri CLI（如 `pnpm tauri dev`、`pnpm tauri build`、`pnpm tauri icon`）。
 
