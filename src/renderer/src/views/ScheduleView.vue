@@ -22,6 +22,7 @@ import { groupItems, isComposingKeyboardEvent, journalHead } from '../utils'
 import { useAddTodo } from '../composables/useAddTodo'
 import { activityEnabled } from '../composables/useActivityEnabled'
 import {
+  clampPxPerMin,
   MIN_ACTUAL_BLOCK_PX,
   MIN_BLOCK_PX,
   PX_PER_MIN,
@@ -52,8 +53,33 @@ const editingSegment = ref<Segment | null>(null)
 const editingJournal = ref<JournalEntry | null>(null)
 
 const now = ref(new Date())
-/** 时间轴像素刻度:Ctrl+滚轮缩放,默认 0.8px/分钟。 */
-const pxPerMin = ref(PX_PER_MIN)
+const ZOOM_STORAGE_KEY = 'herbie.timelinePxPerMin'
+
+function loadPxPerMin(): number {
+  try {
+    const raw = localStorage.getItem(ZOOM_STORAGE_KEY)
+    const value = raw === null ? NaN : Number(raw)
+    return Number.isFinite(value) ? clampPxPerMin(value) : PX_PER_MIN
+  } catch {
+    return PX_PER_MIN
+  }
+}
+
+/** 时间轴像素刻度:Ctrl+滚轮缩放,默认 0.8px/分钟;上次缩放值记在 localStorage。 */
+const pxPerMin = ref(loadPxPerMin())
+const zoomLabel = computed(() => `${(pxPerMin.value / PX_PER_MIN).toFixed(1)}×`)
+
+watch(pxPerMin, (value) => {
+  try {
+    localStorage.setItem(ZOOM_STORAGE_KEY, String(value))
+  } catch {
+    // 隐私模式 / 存储禁用时静默降级,缩放本身仍可用。
+  }
+})
+
+function resetZoom(): void {
+  pxPerMin.value = PX_PER_MIN
+}
 const narrow = ref(false)
 const narrowTrack = ref<NarrowTrack>('plan')
 const hideIdle = ref(false)
@@ -512,6 +538,13 @@ onBeforeUnmount(() => {
         <input class="date-input" type="date" :value="day" @change="onDayInput" />
         <button class="nav-btn" title="后一天" @click="shiftDay(1)">›</button>
         <button class="ghost" @click="goToday">今天</button>
+        <button
+          class="ghost zoom-btn"
+          :title="`Ctrl+滚轮缩放时间轴，当前 ${zoomLabel}，点击恢复默认`"
+          @click="resetZoom"
+        >
+          {{ zoomLabel }}
+        </button>
       </div>
 
       <div class="weekstrip">
@@ -746,6 +779,11 @@ onBeforeUnmount(() => {
 }
 .nav-btn {
   padding: 4px 9px;
+}
+.zoom-btn {
+  padding: 4px 8px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .date-input {
   width: 138px;

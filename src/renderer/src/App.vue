@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import ListView from './views/ListView.vue'
 import ScheduleView from './views/ScheduleView.vue'
 import TimeView from './views/TimeView.vue'
@@ -7,6 +7,31 @@ import JournalView from './views/JournalView.vue'
 import SettingsView from './views/SettingsView.vue'
 import QuickAddView from './views/QuickAddView.vue'
 import { activityEnabled, loadActivityEnabled } from './composables/useActivityEnabled'
+
+interface RouteDef {
+  component: Component
+  /** 是否显示顶部页签。 */
+  tab: boolean
+  /** 需要活动记录可用才出现/可进入。 */
+  requiresActivity?: boolean
+}
+
+const DEFAULT_ROUTE = 'schedule'
+// 单一路由表:新增页面只改这里,showTabs / 组件解析 / 合法 hash 校验同源。
+const ROUTES: Record<string, RouteDef> = {
+  main: { component: ListView, tab: true },
+  schedule: { component: ScheduleView, tab: true },
+  time: { component: TimeView, tab: true, requiresActivity: true },
+  journal: { component: JournalView, tab: true },
+  settings: { component: SettingsView, tab: true },
+  quickadd: { component: QuickAddView, tab: false }
+}
+
+function getRoute(): string {
+  const h = location.hash.replace(/^#\/?/, '')
+  // 日程是默认首页(日程以本地自然日为锚点,ADR 0006);未知 hash 也回退日程。
+  return ROUTES[h] ? h : DEFAULT_ROUTE
+}
 
 const route = ref(getRoute())
 const viewSlot = ref<HTMLElement | null>(null)
@@ -27,12 +52,6 @@ function showShortcutNotice(msg: string): void {
 function dismissNotice(): void {
   shortcutNotice.value = null
   if (noticeTimer) clearTimeout(noticeTimer)
-}
-
-function getRoute(): string {
-  const h = location.hash.replace(/^#\/?/, '')
-  // 日程是默认首页(日程以本地自然日为锚点,ADR 0006)。
-  return h || 'schedule'
 }
 
 function onHashChange(): void {
@@ -77,24 +96,11 @@ watch(activityEnabled, (on) => {
   if (!on && route.value === 'time') goTo('schedule')
 })
 
+const current = computed(() => ROUTES[route.value] ?? ROUTES[DEFAULT_ROUTE])
 const showTabs = computed(
-  () =>
-    (route.value === 'main' ||
-      route.value === 'schedule' ||
-      route.value === 'time' ||
-      route.value === 'journal' ||
-      route.value === 'settings') &&
-    (route.value !== 'time' || activityEnabled.value)
+  () => current.value.tab && (!current.value.requiresActivity || activityEnabled.value)
 )
-
-const view = computed(() => {
-  if (route.value === 'quickadd') return QuickAddView
-  if (route.value === 'settings') return SettingsView
-  if (route.value === 'schedule') return ScheduleView
-  if (route.value === 'time') return TimeView
-  if (route.value === 'journal') return JournalView
-  return ListView
-})
+const view = computed(() => current.value.component)
 
 function goTo(r: string): void {
   location.hash = `#/${r}`

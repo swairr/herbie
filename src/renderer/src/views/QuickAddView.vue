@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { parseLabels } from '@shared/labels'
 import { useAddTodo } from '../composables/useAddTodo'
 import { isComposingKeyboardEvent } from '../utils'
@@ -10,6 +10,10 @@ const detail = ref('')
 const detailInput = ref<HTMLTextAreaElement | null>(null)
 const confirmMsg = ref('')
 const errorMsg = ref('')
+const clipboardHint = ref('')
+const titlePlaceholder = computed(() =>
+  clipboardHint.value ? `剪贴板：${clipboardHint.value}（Tab 填入）` : '输入标题，Enter 提交'
+)
 const dirty = ref(false)
 let errorTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -38,6 +42,7 @@ async function flushDraft(hideAfter = false): Promise<void> {
 }
 
 async function wake(): Promise<void> {
+  clipboardHint.value = ''
   const raw = await window.api.settings.get('draft')
   if (raw) {
     try {
@@ -53,16 +58,22 @@ async function wake(): Promise<void> {
     detail.value = ''
   }
 
-  let selectAll = false
+  // 需求:剪贴板内容显示为 title 的 placeholder,首次 Tab 才填入,避免回车误建。
   if (!title.value.trim()) {
-    const clip = await window.api.clipboard.readText()
-    if (clip.trim()) {
-      title.value = clip.slice(0, 200)
-      selectAll = true
+    try {
+      const clip = await window.api.clipboard.readText()
+      if (clip.trim()) clipboardHint.value = clip.trim().slice(0, 200)
+    } catch {
+      clipboardHint.value = ''
     }
   }
   dirty.value = false
-  focusTitle(selectAll)
+  focusTitle(false)
+}
+
+function onTitleInput(): void {
+  markDirty()
+  if (title.value.trim()) clipboardHint.value = ''
 }
 
 function focusTitle(selectAll = false): void {
@@ -88,6 +99,14 @@ function onTitleKeydown(e: KeyboardEvent): void {
     void onSubmit()
   } else if (e.key === 'Tab') {
     e.preventDefault()
+    if (clipboardHint.value && !title.value.trim()) {
+      title.value = clipboardHint.value
+      clipboardHint.value = ''
+      dirty.value = true
+      titleInput.value?.focus()
+      titleInput.value?.select()
+      return
+    }
     detailInput.value?.focus()
   }
 }
@@ -105,6 +124,7 @@ async function onSubmit(): Promise<void> {
     const created = await submitTodo()
     if (!created) return
     dirty.value = false
+    clipboardHint.value = ''
     await window.api.settings.set('draft', '')
     confirmMsg.value = '已添加'
     setTimeout(() => {
@@ -175,8 +195,8 @@ onBeforeUnmount(() => {
       autofocus
       v-model="title"
       spellcheck="false"
-      placeholder="输入标题，Enter 提交"
-      @input="markDirty"
+      :placeholder="titlePlaceholder"
+      @input="onTitleInput"
       @keydown="onTitleKeydown"
     />
     <textarea
