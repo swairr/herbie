@@ -208,7 +208,7 @@ fn settings_set(app: tauri::AppHandle, key: String, value: String) -> Result<(),
 fn settings_get_all(app: tauri::AppHandle) -> Result<Vec<(String, String)>, String> {
     let g = db::get();
     let conn = g.as_ref().ok_or("DB not initialized")?;
-    let mut out = settings::get_all(conn);
+    let mut out = settings::get_all(conn).map_err(|e| e.to_string())?;
     // activityEnabled 对外始终暴露有效值(平台不支持时为 false),避免 renderer 读到 DB 旧值。
     out.retain(|(k, _)| k != settings::KEY_ACTIVITY_ENABLED);
     out.push((
@@ -343,14 +343,14 @@ fn segments_list(day: String) -> Result<Vec<Segment>, String> {
     let g = db::get();
     let conn = g.as_ref().ok_or("DB not initialized")?;
     let now = chrono::Utc::now();
-    Ok(segment::list_segments_by_day(conn, &day, now))
+    segment::list_segments_by_day(conn, &day, now).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn segments_update(id: String, patch: SegmentPatch) -> Result<Option<Segment>, String> {
     let g = db::get();
     let conn = g.as_ref().ok_or("DB not initialized")?;
-    Ok(segment::update_segment(conn, &id, &patch))
+    segment::update_segment(conn, &id, &patch)
 }
 
 // 切片5 export:Rust 只做「拉当日数据」「写文件」「默认目录」;markdown 生成留在
@@ -371,12 +371,13 @@ fn export_pull_day(day: String) -> Result<ExportDayData, String> {
     export::assert_day(&day)?;
     let g = db::get();
     let conn = g.as_ref().ok_or("DB not initialized")?;
-    let segments = segment::list_segments_by_day(conn, &day, chrono::Utc::now());
+    let segments =
+        segment::list_segments_by_day(conn, &day, chrono::Utc::now()).map_err(|e| e.to_string())?;
     let ids: Vec<String> = segments.iter().filter_map(|s| s.todo_id.clone()).collect();
     Ok(ExportDayData {
         journal: journal::list_journals(conn, &day).map_err(|e| e.to_string())?,
         segments,
-        todo_titles: segment::fetch_todo_titles(conn, &ids),
+        todo_titles: segment::fetch_todo_titles(conn, &ids).map_err(|e| e.to_string())?,
     })
 }
 

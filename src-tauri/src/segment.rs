@@ -253,42 +253,42 @@ pub fn list_segments_by_day(
     conn: &Connection,
     local_date: &str,
     now: chrono::DateTime<Utc>,
-) -> Vec<Segment> {
+) -> rusqlite::Result<Vec<Segment>> {
     let bounds = match day_bounds(local_date) {
         Some(b) => b,
-        None => return Vec::new(),
+        None => return Ok(Vec::new()),
     };
-    let mut stmt = match conn.prepare(
+    let mut stmt = conn.prepare(
         "SELECT * FROM segments
          WHERE startAt < ?1 AND (endAt IS NULL OR endAt > ?2)
          ORDER BY startAt ASC",
-    ) {
-        Ok(s) => s,
-        Err(_) => return Vec::new(),
-    };
-    let rows = match stmt.query_map(params![bounds.end_iso, bounds.start_iso], row_to_segment) {
-        Ok(r) => r,
-        Err(_) => return Vec::new(),
-    };
+    )?;
+    let rows = stmt.query_map(params![bounds.end_iso, bounds.start_iso], row_to_segment)?;
     let mut out: Vec<Segment> = Vec::new();
-    for seg in rows.flatten() {
+    for row in rows {
+        let seg = row?;
         if let Some(slice) = split_at_midnight(&seg, local_date, now) {
             out.push(slice);
         }
     }
-    out
+    Ok(out)
 }
 
 /// `updateSegment(id, patch)`:无则 `None`;note=patch.note ?? existing.note;
 /// todoId 三态;UPDATE;回读。
-pub fn update_segment(conn: &Connection, id: &str, patch: &SegmentPatch) -> Option<Segment> {
+pub fn update_segment(
+    conn: &Connection,
+    id: &str,
+    patch: &SegmentPatch,
+) -> Result<Option<Segment>, String> {
     let existing = match conn.query_row(
         "SELECT * FROM segments WHERE id = ?1",
         params![id],
         row_to_segment,
     ) {
         Ok(s) => s,
-        Err(_) => return None,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+        Err(e) => return Err(e.to_string()),
     };
     let note = patch.note.clone().unwrap_or(existing.note.clone());
     let todo_id = match &patch.todo_id {
@@ -296,45 +296,49 @@ pub fn update_segment(conn: &Connection, id: &str, patch: &SegmentPatch) -> Opti
         Some(None) => None,
         Some(Some(s)) => Some(s.clone()),
     };
-    let _ = conn.execute(
-        "UPDATE segments SET note = ?1, todoId = ?2 WHERE id = ?3",
-        params![note, todo_id, id],
-    );
+    // 外键失败等写入错误必须上抛:此前吞掉后回读旧值,前端会误以为关联已保存。
+    let affected = conn
+        .execute(
+            "UPDATE segments SET note = ?1, todoId = ?2 WHERE id = ?3",
+            params![note, todo_id, id],
+        )
+        .map_err(|e| e.to_string())?;
+    if affected == 0 {
+        return Ok(None);
+    }
     conn.query_row(
         "SELECT * FROM segments WHERE id = ?1",
         params![id],
         row_to_segment,
     )
-    .ok()
+    .map(Some)
+    .map_err(|e| e.to_string())
 }
 
 /// `fetchTodoTitles(todoIds)`:去重非空后 `SELECT id, title FROM todos WHERE id IN (...)`,
 /// 返回 `(id, title)` 列表(供 3c/切片5 的聚合/导出层构造映射)。
-pub fn fetch_todo_titles(conn: &Connection, todo_ids: &[String]) -> Vec<(String, String)> {
+pub fn fetch_todo_titles(
+    conn: &Connection,
+    todo_ids: &[String],
+) -> rusqlite::Result<Vec<(String, String)>> {
     let mut seen = std::collections::HashSet::new();
     let ids: Vec<&String> = todo_ids
         .iter()
         .filter(|i| !i.is_empty() && seen.insert(*i))
         .collect();
     if ids.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let placeholders: Vec<&str> = (0..ids.len()).map(|_| "?").collect();
     let sql = format!(
         "SELECT id, title FROM todos WHERE id IN ({})",
         placeholders.join(",")
     );
-    let mut stmt = match conn.prepare(&sql) {
-        Ok(s) => s,
-        Err(_) => return Vec::new(),
-    };
-    let rows = match stmt.query_map(params_from_iter(ids.iter().copied()), |r| {
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params_from_iter(ids.iter().copied()), |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    }) {
-        Ok(r) => r,
-        Err(_) => return Vec::new(),
-    };
-    rows.filter_map(|r| r.ok()).collect()
+    })?;
+    rows.collect()
 }
 
 /// `startTracking(notifier)`:注册回调把前台/改题事件翻译为段开关。
@@ -622,7 +626,7 @@ mod tests {
             .single()
             .unwrap()
             .with_timezone(&Utc);
-        let day = list_segments_by_day(&conn, "2026-08-03", now);
+        let day = list_segments_by_day(&conn, "2026-08-03", now).unwrap();
         assert_eq!(day.len(), 1);
         assert_eq!(day[0].process_name, "a");
         assert!(day[0].end_at.is_some());
@@ -648,7 +652,7 @@ mod tests {
                 todo_id: Some(Some("todo1".into())),
             },
         );
-        let updated = updated.expect("seg exists after update");
+        let updated = updated.expect("query ok").expect("seg exists after update");
         assert_eq!(updated.note, "hi");
         assert_eq!(updated.todo_id, Some("todo1".to_string()));
         // 不变:patch 全 None -> 保留 note/todoId。
@@ -660,6 +664,7 @@ mod tests {
                 todo_id: None,
             },
         )
+        .unwrap()
         .unwrap();
         assert_eq!(same.note, "hi");
         assert_eq!(same.todo_id, Some("todo1".to_string()));
@@ -672,6 +677,7 @@ mod tests {
                 todo_id: Some(None),
             },
         )
+        .unwrap()
         .unwrap();
         assert!(cleared.todo_id.is_none());
         assert_eq!(cleared.note, "hi");
@@ -684,7 +690,37 @@ mod tests {
             note: None,
             todo_id: None,
         };
-        assert!(update_segment(&conn, "no-such-id", &patch).is_none());
+        assert!(update_segment(&conn, "no-such-id", &patch)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn update_segment_propagates_foreign_key_failure() {
+        let conn = make();
+        let segment = open_segment(&conn, &open_input("a", "t")).unwrap();
+        let err = update_segment(
+            &conn,
+            &segment.id,
+            &SegmentPatch {
+                note: None,
+                todo_id: Some(Some("missing-todo".into())),
+            },
+        )
+        .unwrap_err();
+        assert!(
+            err.to_lowercase().contains("foreign key"),
+            "unexpected error: {err}"
+        );
+        // 失败后不得回读旧值冒充成功。
+        let todo_id: Option<String> = conn
+            .query_row(
+                "SELECT todoId FROM segments WHERE id = ?1",
+                params![segment.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(todo_id.is_none());
     }
 
     #[test]

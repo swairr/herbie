@@ -262,10 +262,13 @@ pub fn update_journal(
 /// `softDeleteJournal(id)`:`UPDATE journal_entries SET deletedAt=?, updatedAt=? WHERE id=?`(now, now)。
 pub fn soft_delete_journal(conn: &Connection, id: &str) -> rusqlite::Result<()> {
     let now = now_iso();
-    conn.execute(
+    let affected = conn.execute(
         "UPDATE journal_entries SET deletedAt = ?1, updatedAt = ?2 WHERE id = ?3",
         params![now, now, id],
     )?;
+    if affected == 0 {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
     Ok(())
 }
 
@@ -525,6 +528,12 @@ mod tests {
             },
         );
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn soft_delete_unknown_id_errors() {
+        let conn = make();
+        assert!(soft_delete_journal(&conn, "no-such-id").is_err());
     }
 
     #[test]

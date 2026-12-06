@@ -221,10 +221,13 @@ pub fn toggle_todo(conn: &Connection, id: &str, done: bool) -> rusqlite::Result<
 /// `softDeleteTodo(id)`:`UPDATE todos SET deletedAt=?, updatedAt=? WHERE id=?`。
 pub fn soft_delete_todo(conn: &Connection, id: &str) -> rusqlite::Result<()> {
     let now = now_iso();
-    conn.execute(
+    let affected = conn.execute(
         "UPDATE todos SET deletedAt = ?1, updatedAt = ?2 WHERE id = ?3",
         params![now, now, id],
     )?;
+    if affected == 0 {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
     Ok(())
 }
 
@@ -622,6 +625,12 @@ mod tests {
         assert!(done.completed_at.is_some());
         let undone = toggle_todo(&conn, &t.id, false).unwrap();
         assert!(undone.completed_at.is_none());
+    }
+
+    #[test]
+    fn soft_delete_unknown_id_errors() {
+        let conn = make();
+        assert!(soft_delete_todo(&conn, "no-such-id").is_err());
     }
 
     #[test]

@@ -37,7 +37,7 @@ pub fn open_file<P: AsRef<Path>>(path: P) -> Result<(), String> {
     Ok(())
 }
 
-fn setup_and_migrate(conn: &mut Connection) -> Result<(), rusqlite::Error> {
+fn setup_and_migrate(conn: &mut Connection) -> Result<(), String> {
     let _ = conn.pragma_update(None, "foreign_keys", "ON");
     let _ = conn.pragma_update(None, "journal_mode", "WAL");
     // 对齐 better-sqlite3 默认 5000ms 超时:托盘驻留下二次启动并发写同一 WAL 库时,

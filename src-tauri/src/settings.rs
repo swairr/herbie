@@ -87,12 +87,10 @@ pub fn activity_enabled(conn: &Connection) -> bool {
 }
 
 /// `getAllSettings()`:取全表 key/value,以 `Vec<(String,String)>` 返回。
-pub fn get_all(conn: &Connection) -> Vec<(String, String)> {
-    let mut stmt = conn.prepare("SELECT key, value FROM settings").unwrap();
-    let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-        .unwrap();
-    rows.map(|r| r.unwrap()).collect()
+pub fn get_all(conn: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
+    let mut stmt = conn.prepare("SELECT key, value FROM settings")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    rows.collect()
 }
 
 #[cfg(test)]
@@ -158,7 +156,7 @@ mod tests {
     #[test]
     fn get_all_returns_empty_when_nothing_set() {
         let conn = make();
-        assert!(get_all(&conn).is_empty());
+        assert!(get_all(&conn).unwrap().is_empty());
     }
 
     #[test]
@@ -166,7 +164,7 @@ mod tests {
         let conn = make();
         set(&conn, "shortcut", "Ctrl+K").unwrap();
         set(&conn, "exportDir", "/x").unwrap();
-        let all = get_all(&conn);
+        let all = get_all(&conn).unwrap();
         assert_eq!(all.len(), 2);
         let map: std::collections::HashMap<String, String> = all.into_iter().collect();
         assert_eq!(map.get("shortcut"), Some(&"Ctrl+K".to_string()));

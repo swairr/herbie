@@ -48,21 +48,34 @@ const MIGRATIONS: [Migration; 6] = [
 /// 在给定连接上执行所有未应用的迁移,返回最后应用的版本号。
 /// 语义对齐 TS:`CREATE TABLE IF NOT EXISTS migrations` → 读已应用版本入 Set →
 /// 对每个未应用迁移在单个 transaction 内 `execute_batch(sql)` + 插入 `(version, appliedAt)`。
-pub fn run_migrations(conn: &mut Connection) -> Result<i64, rusqlite::Error> {
+pub fn run_migrations(conn: &mut Connection) -> Result<i64, String> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS migrations (\n\
          \x20\x20version   INTEGER PRIMARY KEY,\n\
          \x20\x20appliedAt TEXT NOT NULL\n\
          );",
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
 
     let mut applied: HashSet<i64> = HashSet::new();
     {
-        let mut stmt = conn.prepare("SELECT version FROM migrations")?;
-        let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?;
+        let mut stmt = conn
+            .prepare("SELECT version FROM migrations")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
         for r in rows {
-            applied.insert(r?);
+            applied.insert(r.map_err(|e| e.to_string())?);
         }
+    }
+
+    // 数据库由更新版本写入(降级运行)时旧代码不认识未来 schema,直接拒绝启动更安全。
+    let known_max = MIGRATIONS.last().map(|m| m.version).unwrap_or(0);
+    if let Some(future) = applied.iter().filter(|v| **v > known_max).max() {
+        return Err(format!(
+            "数据库 schema 版本 {future} 高于当前程序支持的 {known_max},请升级 Herbie 后再打开"
+        ));
     }
 
     let mut last: i64 = 0;
@@ -73,13 +86,14 @@ pub fn run_migrations(conn: &mut Connection) -> Result<i64, rusqlite::Error> {
             }
             continue;
         }
-        let tx = conn.transaction()?;
-        tx.execute_batch(m.sql)?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(m.sql).map_err(|e| e.to_string())?;
         tx.execute(
             "INSERT INTO migrations (version, appliedAt) VALUES (?1, ?2)",
             rusqlite::params![m.version, crate::time::iso_utc_z_millis(Utc::now())],
-        )?;
-        tx.commit()?;
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
         last = m.version;
     }
     Ok(last)
@@ -131,6 +145,19 @@ mod tests {
             )
             .unwrap();
         assert_eq!(v, 1);
+    }
+
+    #[test]
+    fn rejects_database_written_by_newer_version() {
+        let mut conn = make();
+        run_migrations(&mut conn).unwrap();
+        conn.execute(
+            "INSERT INTO migrations (version, appliedAt) VALUES (99, '2026-01-01T00:00:00.000Z')",
+            [],
+        )
+        .unwrap();
+        let err = run_migrations(&mut conn).unwrap_err();
+        assert!(err.contains("99"), "unexpected error: {err}");
     }
 
     #[test]
