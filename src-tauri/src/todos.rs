@@ -405,6 +405,7 @@ pub fn list_scheduled_todos(conn: &Connection, from: &str, to: &str) -> Result<V
 
 /// 取尚未安排计划的 pending 待办(未完成、未删除、`plannedDate IS NULL`),
 /// 沿用待办列表的手动 `sortOrder` 升序,供日程页「待安排」使用。
+#[allow(dead_code)] // 仓储能力保留(测试覆盖);renderer 当前用完整列表 + 编辑弹层
 pub fn list_unscheduled_todos(conn: &Connection) -> rusqlite::Result<Vec<Todo>> {
     let sql = format!(
         "SELECT {} FROM todos

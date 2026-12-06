@@ -79,7 +79,6 @@ export function createTauriApi(): Api {
       move: (id, beforeId) => invoke<Todo>('todos_move', { id, beforeId }),
       schedule: (id, slot) => invoke<Todo>('todos_schedule', { id, slot }),
       scheduled: (from, to) => invoke<Todo[]>('todos_scheduled', { from, to }),
-      unscheduled: () => invoke<Todo[]>('todos_unscheduled'),
       onChanged: (cb) => attach('todos://changed', (p) => cb(p as Todo))
     },
     settings: {

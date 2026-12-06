@@ -165,7 +165,6 @@ export interface Api {
     move: (id: string, beforeId: string | null) => Promise<Todo>
     schedule: (id: string, slot: TodoSchedule) => Promise<Todo>
     scheduled: (from: string, to: string) => Promise<Todo[]>
-    unscheduled: () => Promise<Todo[]>
     onChanged: (cb: (todo: Todo) => void) => () => void
   }
   settings: {

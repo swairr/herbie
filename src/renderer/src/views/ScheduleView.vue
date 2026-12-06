@@ -87,13 +87,8 @@ const errorMsg = ref<string | null>(null)
 const journalDraftOpen = ref(false)
 
 const newTodoTitle = ref('')
-const newTodoDetail = ref('')
 const addTitleInput = ref<HTMLInputElement | null>(null)
-const {
-  adding: addAdding,
-  shaking: addShaking,
-  submit: submitTodo
-} = useAddTodo(newTodoTitle, newTodoDetail)
+const { adding: addAdding, shaking: addShaking, submit: submitTodo } = useAddTodo(newTodoTitle)
 
 const dragId = ref<string | null>(null)
 const dragDuration = ref(60)
@@ -145,6 +140,13 @@ const timedJournals = computed(() => journalPlacement.value.timed)
 const untimedJournals = computed(() => journalPlacement.value.untimed)
 
 const nowMinutes = computed(() => now.value.getHours() * 60 + now.value.getMinutes())
+/** 网格纳入的「此刻」:进入页面/切日/回前台时快照,停留期间不随分钟移动,避免 06:00 跳变。 */
+const gridNowMin = ref<number | null>(null)
+
+function syncGridNow(): void {
+  gridNowMin.value = day.value === today.value ? nowMinutes.value : null
+}
+
 const range = computed(() =>
   gridRangeIncluding(
     [
@@ -152,8 +154,8 @@ const range = computed(() =>
       ...visibleActualBlocks.value.map((b) => ({ startMin: b.startMin, endMin: b.endMin })),
       ...timedJournals.value.map((t) => ({ startMin: t.startMin, endMin: t.startMin }))
     ],
-    // 今天始终把此刻纳入网格:凌晨也画得出当前时间线;看其他日期则不加。
-    day.value === today.value ? nowMinutes.value : null
+    // 今天进入时把此刻纳入网格:凌晨也画得出当前时间线;看其他日期则不加。
+    gridNowMin.value
   )
 )
 const nowLineTop = computed(() => {
@@ -455,6 +457,8 @@ function onVisibility(): void {
   now.value = new Date()
   // 从托盘/最小化回来等同一次「打开」:时间线的当前位置若已滚出视野,重新定位。
   void refresh().then(async () => {
+    if (disposed) return
+    syncGridNow()
     await nextTick()
     if (!disposed) revealCurrentTime()
   })
@@ -509,6 +513,7 @@ watch(day, async () => {
   draftRange.value = null
   await refresh()
   if (disposed) return
+  syncGridNow()
   await nextTick()
   scrollToCurrentTime()
 })
@@ -533,6 +538,7 @@ onMounted(async () => {
   })
   await refresh()
   if (disposed) return
+  syncGridNow()
   await nextTick()
   scrollToCurrentTime()
   tickTimer = setInterval(() => {
