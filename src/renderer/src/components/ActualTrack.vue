@@ -11,6 +11,8 @@ import { heightFor, laneStyle, topFor } from '../timeline-geometry'
 const props = defineProps<{
   blocks: ActualBlock[]
   range: MinuteRange
+  /** 当前像素刻度(Ctrl+滚轮缩放)。 */
+  pxPerMin: number
   emptyHint: string
 }>()
 
@@ -27,7 +29,7 @@ function toggle(key: string): void {
 function styleFor(b: ActualBlock): Record<string, string> {
   const open = expanded.value === b.id
   return {
-    top: `${topFor(b.startMin, props.range)}px`,
+    top: `${topFor(b.startMin, props.range, props.pxPerMin)}px`,
     ...(open
       ? { 'min-height': `${actualHeight(b)}px` }
       : { height: `${actualHeight(b)}px` }),
@@ -39,7 +41,7 @@ function styleFor(b: ActualBlock): Record<string, string> {
 const DETAIL_MIN_PX = 52
 
 function actualHeight(b: ActualBlock): number {
-  return Math.max(40, heightFor(b.startMin, b.endMin, props.range))
+  return Math.max(40, heightFor(b.startMin, b.endMin, props.range, props.pxPerMin))
 }
 
 /** 块太矮时不挤第三行详情,优先保证时间和标签可见。 */

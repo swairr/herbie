@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { minutesToTime, type MinuteRange } from '@shared/schedule'
-import { PX_PER_MIN, gridHeight, topFor } from '../timeline-geometry'
+import { gridHeight, topFor } from '../timeline-geometry'
 
 // 三轨共享的时间轴:统一小时刻度、now 线、计划 / 实际 / 日志的并排或窄屏单轨布局。
 // 各轨内容由具名插槽提供,块定位仍用相同的分钟刻度(见 timeline-geometry)。
 const props = defineProps<{
   range: MinuteRange
+  /** 当前像素刻度(Ctrl+滚轮缩放);三轨与小时刻度共用同一刻度。 */
+  pxPerMin: number
   nowLineTop: number | null
   showPlan: boolean
   showActual: boolean
@@ -17,7 +19,7 @@ const emit = defineEmits<{
   (e: 'drop-minutes', minutes: number): void
 }>()
 
-const height = computed(() => gridHeight(props.range))
+const height = computed(() => gridHeight(props.range, props.pxPerMin))
 const hours = computed(() => {
   const out: number[] = []
   for (let m = props.range.startMin; m <= props.range.endMin; m += 60) out.push(m)
@@ -38,7 +40,7 @@ function onDrop(e: DragEvent): void {
   const area = root.querySelector('.area') as HTMLElement | null
   if (!area) return
   const rect = area.getBoundingClientRect()
-  emit('drop-minutes', props.range.startMin + (e.clientY - rect.top) / PX_PER_MIN)
+  emit('drop-minutes', props.range.startMin + (e.clientY - rect.top) / props.pxPerMin)
 }
 </script>
 
@@ -57,7 +59,7 @@ function onDrop(e: DragEvent): void {
           v-for="m in hours"
           :key="m"
           class="hour-label"
-          :style="{ top: topFor(m, range) + 'px' }"
+          :style="{ top: topFor(m, range, pxPerMin) + 'px' }"
         >
           {{ minutesToTime(m) }}
         </span>
@@ -68,7 +70,7 @@ function onDrop(e: DragEvent): void {
           v-for="m in hours"
           :key="m"
           class="hour-line"
-          :style="{ top: topFor(m, range) + 'px' }"
+          :style="{ top: topFor(m, range, pxPerMin) + 'px' }"
         ></div>
         <div
           v-if="nowLineTop !== null"

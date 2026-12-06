@@ -11,7 +11,6 @@ import {
 } from '@shared/schedule'
 import { stableHue } from '@shared/timeline'
 import {
-  PX_PER_MIN,
   heightFor,
   hueVar,
   laneStyle,
@@ -26,6 +25,8 @@ const props = defineProps<{
   blocks: PositionedBlock[]
   actualMs: Record<string, number>
   range: MinuteRange
+  /** 当前像素刻度(Ctrl+滚轮缩放)。 */
+  pxPerMin: number
   now: Date
   draft: MinuteRange | null
   draftBusy: boolean
@@ -67,8 +68,8 @@ const preview = computed(() => {
   if (!range) return null
   return {
     ...range,
-    top: topFor(range.startMin, props.range),
-    height: Math.max(2, (range.endMin - range.startMin) * PX_PER_MIN),
+    top: topFor(range.startMin, props.range, props.pxPerMin),
+    height: Math.max(2, (range.endMin - range.startMin) * props.pxPerMin),
     label: `${minutesToTime(range.startMin)}–${minutesToTime(range.endMin)}`
   }
 })
@@ -81,7 +82,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 function minutesAt(clientY: number, rect: DOMRect): number {
-  return props.range.startMin + (clientY - rect.top) / PX_PER_MIN
+  return props.range.startMin + (clientY - rect.top) / props.pxPerMin
 }
 
 function clampToRange(minutes: number): number {
@@ -145,8 +146,8 @@ function styleFor(b: PositionedBlock): Record<string, string> {
   const active = resizing.value?.id === b.todo.id ? resizing.value : null
   const endMin = active ? active.preview : b.endMin
   return {
-    top: `${topFor(b.startMin, props.range)}px`,
-    height: `${heightFor(b.startMin, endMin, props.range)}px`,
+    top: `${topFor(b.startMin, props.range, props.pxPerMin)}px`,
+    height: `${heightFor(b.startMin, endMin, props.range, props.pxPerMin)}px`,
     ...laneStyle(b.lane, b.lanes),
     ...hueVar(stableHue(b.todo.id))
   }
@@ -170,7 +171,7 @@ function startResize(b: PositionedBlock, e: PointerEvent): void {
 function onResizeMove(e: PointerEvent): void {
   const r = resizing.value
   if (!r) return
-  const delta = (e.clientY - r.startY) / PX_PER_MIN
+  const delta = (e.clientY - r.startY) / props.pxPerMin
   r.preview = Math.max(r.startMin + SNAP_MINUTES, Math.min(1439, snapMinutes(r.endMin + delta)))
 }
 
@@ -247,6 +248,7 @@ onBeforeUnmount(() => {
       v-if="draft && !selecting"
       :key="`${draft.startMin}-${draft.endMin}`"
       :range="range"
+      :px-per-min="pxPerMin"
       :start-min="draft.startMin"
       :end-min="draft.endMin"
       :busy="draftBusy"

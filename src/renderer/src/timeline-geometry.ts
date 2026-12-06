@@ -4,8 +4,22 @@
 import type { MinuteRange } from '@shared/schedule'
 import { formatDuration } from '@shared/time'
 
-/** 时间轴像素刻度(与既有日程时间轴一致)。 */
+/** 时间轴像素刻度(1 分钟对应的像素),默认值;Ctrl+滚轮可在此区间内缩放。 */
 export const PX_PER_MIN = 0.8
+export const MIN_PX_PER_MIN = 0.4
+export const MAX_PX_PER_MIN = 2.4
+/** Ctrl+滚轮缩放灵敏度:deltaY 每 100 约缩放 1.16 倍。 */
+export const ZOOM_SENSITIVITY = 0.0015
+
+/** 把像素刻度夹到允许的缩放区间。 */
+export function clampPxPerMin(pxPerMin: number): number {
+  return Math.min(MAX_PX_PER_MIN, Math.max(MIN_PX_PER_MIN, pxPerMin))
+}
+
+/** 由滚轮 deltaY 计算缩放后的像素刻度;指数步进让鼠标滚轮与触控板手感一致。 */
+export function zoomedPxPerMin(pxPerMin: number, deltaY: number): number {
+  return clampPxPerMin(pxPerMin * Math.exp(-deltaY * ZOOM_SENSITIVITY))
+}
 
 /** 块内最小高度,避免短块文字被裁掉。 */
 export const MIN_BLOCK_PX = 24

@@ -2,12 +2,14 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { MinuteRange } from '@shared/schedule'
 import { minutesToTime } from '@shared/schedule'
-import { PX_PER_MIN, topFor } from '../timeline-geometry'
+import { topFor } from '../timeline-geometry'
 
 // 时间轴拖选后出现的便签式新建块:选中区间显示为高亮带,输入标题回车即创建。
 // 创建接口留在 ScheduleView,本组件只负责布局、标题输入与提交/取消事件。
 const props = defineProps<{
   range: MinuteRange
+  /** 当前像素刻度(Ctrl+滚轮缩放)。 */
+  pxPerMin: number
   startMin: number
   endMin: number
   busy: boolean
@@ -21,8 +23,8 @@ const emit = defineEmits<{
 const title = ref('')
 const inputEl = ref<HTMLInputElement | null>(null)
 
-const top = computed(() => topFor(props.startMin, props.range))
-const bandHeight = computed(() => Math.max(2, (props.endMin - props.startMin) * PX_PER_MIN))
+const top = computed(() => topFor(props.startMin, props.range, props.pxPerMin))
+const bandHeight = computed(() => Math.max(2, (props.endMin - props.startMin) * props.pxPerMin))
 const rangeLabel = computed(() => `${minutesToTime(props.startMin)}–${minutesToTime(props.endMin)}`)
 
 function submit(): void {

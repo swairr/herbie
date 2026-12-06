@@ -21,7 +21,7 @@ import { actualMsByTodo, aggregateDaySegments, placeJournals } from '@shared/tim
 import { groupItems } from '../utils'
 import { useAddTodo } from '../composables/useAddTodo'
 import { activityEnabled } from '../composables/useActivityEnabled'
-import { topFor } from '../timeline-geometry'
+import { PX_PER_MIN, topFor, zoomedPxPerMin } from '../timeline-geometry'
 import ScheduleEditor from '../components/ScheduleEditor.vue'
 import SegmentEditor from '../components/SegmentEditor.vue'
 import JournalEditor from '../components/JournalEditor.vue'
@@ -46,6 +46,8 @@ const editingSegment = ref<Segment | null>(null)
 const editingJournal = ref<JournalEntry | null>(null)
 
 const now = ref(new Date())
+/** 时间轴像素刻度:Ctrl+滚轮缩放,默认 0.8px/分钟。 */
+const pxPerMin = ref(PX_PER_MIN)
 const narrow = ref(false)
 const narrowTrack = ref<NarrowTrack>('plan')
 const hideIdle = ref(false)
@@ -116,7 +118,7 @@ const range = computed(() =>
 )
 const nowLineTop = computed(() => {
   if (day.value !== today.value) return null
-  return topFor(nowMinutes.value, range.value)
+  return topFor(nowMinutes.value, range.value, pxPerMin.value)
 })
 
 const showPlan = computed(() => !narrow.value || narrowTrack.value === 'plan')
@@ -393,9 +395,31 @@ function revealCurrentTime(): void {
   if (day.value !== today.value) return
   const el = timelineScrollEl.value
   if (!el) return
-  const top = topFor(nowMinutes.value, range.value)
+  const top = topFor(nowMinutes.value, range.value, pxPerMin.value)
   if (top >= el.scrollTop && top <= el.scrollTop + el.clientHeight) return
   scrollToCurrentTime()
+}
+
+/**
+ * Ctrl+滚轮缩放时间轴:按指针下的时刻锚定,缩放后该时刻仍停在指针处。
+ * 只在按住 Ctrl 时接管滚轮,普通滚轮保持滚动行为。
+ */
+async function onTimelineWheel(e: WheelEvent): Promise<void> {
+  if (!e.ctrlKey) return
+  const el = timelineScrollEl.value
+  const area = el?.querySelector<HTMLElement>('.area')
+  if (!el || !area) return
+  e.preventDefault()
+  const oldPx = pxPerMin.value
+  const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY
+  const nextPx = zoomedPxPerMin(oldPx, delta)
+  if (nextPx === oldPx) return
+  const anchorMin = range.value.startMin + (e.clientY - area.getBoundingClientRect().top) / oldPx
+  const nextScrollTop = el.scrollTop + (anchorMin - range.value.startMin) * (nextPx - oldPx)
+  pxPerMin.value = nextPx
+  // 等新的网格高度生效再定位,否则会被旧内容高度夹住。
+  await nextTick()
+  el.scrollTop = nextScrollTop
 }
 
 /** 打开/切日/回到前台时把当前时刻放进时间线可视范围(约上 1/3 处);查看其他日期则回到顶部。 */
@@ -406,7 +430,7 @@ function scrollToCurrentTime(): void {
     el.scrollTop = 0
     return
   }
-  const target = topFor(nowMinutes.value, range.value) - el.clientHeight * 0.35
+  const target = topFor(nowMinutes.value, range.value, pxPerMin.value) - el.clientHeight * 0.35
   const max = Math.max(0, el.scrollHeight - el.clientHeight)
   el.scrollTop = Math.min(Math.max(0, target), max)
 }
@@ -515,9 +539,10 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <div ref="timelineScrollEl" class="timeline-scroll">
+        <div ref="timelineScrollEl" class="timeline-scroll" @wheel="onTimelineWheel">
           <DayTimeline
             :range="range"
+            :px-per-min="pxPerMin"
             :now-line-top="nowLineTop"
             :show-plan="showPlan"
             :show-actual="showActual"
@@ -529,6 +554,7 @@ onBeforeUnmount(() => {
                 :blocks="planBlocks"
                 :actual-ms="actualMs"
                 :range="range"
+                :px-per-min="pxPerMin"
                 :now="now"
                 :draft="draftRange"
                 :draft-busy="draftBusy"
@@ -545,6 +571,7 @@ onBeforeUnmount(() => {
               <ActualTrack
                 :blocks="visibleActualBlocks"
                 :range="range"
+                :px-per-min="pxPerMin"
                 :empty-hint="actualEmptyHint"
                 @open-segment="openSegment"
               />
@@ -553,6 +580,7 @@ onBeforeUnmount(() => {
               <JournalTrack
                 :items="timedJournals"
                 :range="range"
+                :px-per-min="pxPerMin"
                 :narrow="narrow"
                 @open="openJournal"
               />

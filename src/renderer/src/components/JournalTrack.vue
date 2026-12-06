@@ -10,6 +10,8 @@ import { topFor } from '../timeline-geometry'
 const props = defineProps<{
   items: TimedJournal[]
   range: MinuteRange
+  /** 当前像素刻度(Ctrl+滚轮缩放)。 */
+  pxPerMin: number
   narrow: boolean
 }>()
 
@@ -54,7 +56,7 @@ function head(e: JournalEntry): string {
       :key="p.item.entry.id"
       class="jcard"
       :style="{
-        top: `${topFor(p.startMin, range)}px`,
+        top: `${topFor(p.startMin, range, pxPerMin)}px`,
         left: `calc(${(100 / p.lanes) * p.lane}% + 2px)`,
         width: `calc(${100 / p.lanes}% - 4px)`
       }"
