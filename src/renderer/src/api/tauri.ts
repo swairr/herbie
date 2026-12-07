@@ -174,7 +174,8 @@ export function createTauriApi(): Api {
       pickDirectory: () => invoke<string | null>('dialog_pick_directory')
     },
     window: {
-      quickAddHide: () => invoke<void>('window_quick_add_hide')
+      quickAddHide: () => invoke<void>('window_quick_add_hide'),
+      mainHide: () => invoke<void>('window_main_hide')
     },
     onShortcutError: (cb) => attach('shortcut://error', (p) => cb(String(p))),
     onMainShortcutError: (cb) => attach('mainShortcut://error', (p) => cb(String(p))),

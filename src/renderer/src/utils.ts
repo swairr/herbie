@@ -14,6 +14,19 @@ export function isComposingKeyboardEvent(e: { isComposing?: boolean; keyCode?: n
   return e.isComposing === true || e.keyCode === 229
 }
 
+/**
+ * Esc 是否应隐藏主窗口:输入法组合态不触发;已被弹层 / 行内编辑等更内层控件
+ * preventDefault 的事件也不触发(先让内层处理 Esc)。
+ */
+export function shouldHideOnEscape(e: {
+  key: string
+  isComposing?: boolean
+  keyCode?: number
+  defaultPrevented?: boolean
+}): boolean {
+  return e.key === 'Escape' && !isComposingKeyboardEvent(e) && !e.defaultPrevented
+}
+
 export type KeyboardCapture = {
   key: string
   ctrlKey: boolean

@@ -7,6 +7,7 @@ import JournalView from './views/JournalView.vue'
 import SettingsView from './views/SettingsView.vue'
 import QuickAddView from './views/QuickAddView.vue'
 import { activityEnabled, loadActivityEnabled } from './composables/useActivityEnabled'
+import { shouldHideOnEscape } from './utils'
 
 interface RouteDef {
   component: Component
@@ -54,6 +55,20 @@ function dismissNotice(): void {
   if (noticeTimer) clearTimeout(noticeTimer)
 }
 
+/**
+ * Esc 隐藏主窗口到托盘(Quick Add 窗口由 QuickAddView 自己处理 Esc)。
+ * 弹层 / 行内编辑会先消费 Esc(stopPropagation 或 preventDefault);焦点意外落在
+ * 弹层外时也先让弹层关闭,避免把正在编辑的窗口整个藏掉。
+ */
+function onGlobalKeydown(e: KeyboardEvent): void {
+  if (route.value === 'quickadd' || !shouldHideOnEscape(e)) return
+  if (document.querySelector('[role="dialog"]')) return
+  e.preventDefault()
+  void window.api.window.mainHide().catch((err) => {
+    showShortcutNotice(err instanceof Error ? err.message : String(err))
+  })
+}
+
 function onHashChange(): void {
   route.value = getRoute()
   // 活动记录关闭时「时间」页签不存在;直接改 hash 进入该页也退回日程。
@@ -68,6 +83,7 @@ function onHashChange(): void {
 
 onMounted(() => {
   window.addEventListener('hashchange', onHashChange)
+  window.addEventListener('keydown', onGlobalKeydown)
   // 活动记录为可选功能:启动读取一次开关,关闭时隐藏对应入口。
   void loadActivityEnabled()
   // 启动 URL 可能停在已关闭的「时间」页(刷新/历史 hash),首次挂载也退回日程。
@@ -86,6 +102,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', onHashChange)
+  window.removeEventListener('keydown', onGlobalKeydown)
   offShortcutError?.()
   offMainShortcutError?.()
   if (noticeTimer) clearTimeout(noticeTimer)

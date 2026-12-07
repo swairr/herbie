@@ -457,6 +457,17 @@ fn window_quick_add_hide(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Esc 隐藏主窗口到托盘(renderer 捕获 Esc 后请求)。托盘不可用时返回错误,
+/// 由 renderer 提示用户「无法隐藏」而不是把窗口藏到没有入口的状态。
+#[tauri::command]
+fn window_main_hide(app: tauri::AppHandle) -> Result<(), String> {
+    if shell::hide_main_window(&app) {
+        Ok(())
+    } else {
+        Err("托盘不可用，无法隐藏主窗口".to_string())
+    }
+}
+
 pub fn run() {
     // 创建进程级 tracker(3c-B 由 start_tracking_system 接线)。
     TRACKER.set(Arc::new(Tracker::new())).ok();
@@ -555,6 +566,7 @@ pub fn run() {
             clipboard_read_text,
             dialog_pick_directory,
             window_quick_add_hide,
+            window_main_hide,
             update::update_check,
             update::update_get_state,
             update::update_get_version,

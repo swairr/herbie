@@ -244,6 +244,19 @@ pub fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// Esc 隐藏主窗口到托盘。与关窗拦截共用守卫:托盘不可用时保持显示并返回 false,
+/// 避免窗口隐藏后既没有托盘入口、也没有退出路径(只能靠快捷键或杀进程)。
+pub fn hide_main_window(app: &AppHandle) -> bool {
+    let tray_ready = TRAY.lock().expect("tray mutex poisoned").is_some();
+    if !should_hide_on_close(false, tray_ready) {
+        return false;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    true
+}
+
 /// 全局快捷键切换主窗口:前台显示时隐藏到托盘,已隐藏 / 最小化 / 在后台时唤出并聚焦。
 pub fn toggle_main_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {

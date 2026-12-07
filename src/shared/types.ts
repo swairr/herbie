@@ -212,6 +212,8 @@ export interface Api {
   }
   window: {
     quickAddHide: () => Promise<void>
+    /** 隐藏主窗口到托盘(Esc);托盘不可用时 reject。 */
+    mainHide: () => Promise<void>
   }
   onShortcutError: (cb: (msg: string) => void) => () => void
   onMainShortcutError: (cb: (msg: string) => void) => () => void

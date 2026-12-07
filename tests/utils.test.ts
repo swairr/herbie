@@ -4,7 +4,8 @@ import {
   groupItems,
   isComposingKeyboardEvent,
   isActivationKey,
-  journalHead
+  journalHead,
+  shouldHideOnEscape
 } from '../src/renderer/src/utils'
 import type { Todo } from '@shared/types'
 
@@ -128,5 +129,21 @@ describe('isActivationKey', () => {
     expect(isActivationKey({ key: 'Escape' })).toBe(false)
     expect(isActivationKey({ key: 'Enter', isComposing: true })).toBe(false)
     expect(isActivationKey({ key: ' ', keyCode: 229 })).toBe(false)
+  })
+})
+
+describe('shouldHideOnEscape', () => {
+  it('hides on a plain Escape', () => {
+    expect(shouldHideOnEscape({ key: 'Escape' })).toBe(true)
+  })
+
+  it('does not hide for other keys or active IME composition', () => {
+    expect(shouldHideOnEscape({ key: 'Enter' })).toBe(false)
+    expect(shouldHideOnEscape({ key: 'Escape', isComposing: true })).toBe(false)
+    expect(shouldHideOnEscape({ key: 'Escape', keyCode: 229 })).toBe(false)
+  })
+
+  it('lets inner dialogs or inline editors consume Escape first', () => {
+    expect(shouldHideOnEscape({ key: 'Escape', defaultPrevented: true })).toBe(false)
   })
 })
