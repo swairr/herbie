@@ -5,12 +5,12 @@ import { localDateString } from '@shared/time'
 import {
   addLocalDays,
   dayOfMonth,
+  dropRangeAt,
   formatPlanLabel,
   gridRangeIncluding,
   isSlotOverdue,
   layoutDay,
   minutesToTime,
-  snapMinutes,
   timeToMinutes,
   weekDates,
   weekdayLabel,
@@ -92,6 +92,8 @@ const { adding: addAdding, shaking: addShaking, submit: submitTodo } = useAddTod
 
 const dragId = ref<string | null>(null)
 const dragDuration = ref(60)
+/** 拖拽经过时间轴时的指针分钟数(尚未吸附);用于渲染落位占位。 */
+const dragOverMin = ref<number | null>(null)
 const timelineScrollEl = ref<HTMLElement | null>(null)
 const draftRange = ref<MinuteRange | null>(null)
 const draftBusy = ref(false)
@@ -122,6 +124,12 @@ const todoTitles = computed<Record<string, string>>(() => {
 })
 
 const planBlocks = computed(() => layoutDay(dayTodos.value, MIN_BLOCK_PX / pxPerMin.value))
+/** 落位占位与真正写入共用 `dropRangeAt`,所见即所得。 */
+const dropPreview = computed<MinuteRange | null>(() =>
+  dragId.value !== null && dragOverMin.value !== null
+    ? dropRangeAt(dragOverMin.value, dragDuration.value, SNAP)
+    : null
+)
 const actualMs = computed(() => actualMsByTodo(segments.value, now.value))
 const actualBlocks = computed(() =>
   aggregateDaySegments(
@@ -348,6 +356,7 @@ async function toggleDone(t: Todo): Promise<void> {
 
 function onDragStart(t: Todo, e: DragEvent): void {
   dragId.value = t.id
+  dragOverMin.value = null
   const start = timeToMinutes(t.plannedStart)
   const end = timeToMinutes(t.plannedEnd)
   dragDuration.value = start !== null && end !== null && end > start ? end - start : 60
@@ -359,18 +368,24 @@ function onDragStart(t: Todo, e: DragEvent): void {
 
 function onDragEnd(): void {
   dragId.value = null
+  dragOverMin.value = null
+}
+
+/** 拖拽经过时间轴:只有自家拖拽(有 dragId)才显示占位,外部文件拖入不显示。 */
+function onDragOverMinutes(minutes: number | null): void {
+  dragOverMin.value = dragId.value !== null ? minutes : null
 }
 
 async function onTimelineDrop(minutes: number): Promise<void> {
   const id = dragId.value
   dragId.value = null
+  dragOverMin.value = null
   if (!id) return
-  const start = Math.min(snapMinutes(minutes, SNAP), 1440 - SNAP)
-  const end = Math.min(start + Math.max(SNAP, dragDuration.value), 1439)
+  const { startMin, endMin } = dropRangeAt(minutes, dragDuration.value, SNAP)
   await assign(id, {
     plannedDate: day.value,
-    plannedStart: minutesToTime(start),
-    plannedEnd: minutesToTime(end)
+    plannedStart: minutesToTime(startMin),
+    plannedEnd: minutesToTime(endMin)
   })
 }
 
@@ -634,6 +649,7 @@ onBeforeUnmount(() => {
             :show-actual="showActual"
             :show-journal="showJournal"
             @drop-minutes="onTimelineDrop"
+            @drag-over-minutes="onDragOverMinutes"
           >
             <template #plan>
               <PlanTrack
@@ -644,6 +660,7 @@ onBeforeUnmount(() => {
                 :now="now"
                 :draft="draftRange"
                 :draft-busy="draftBusy"
+                :drop-preview="dropPreview"
                 @open="openTodo"
                 @drag-start="onDragStart"
                 @drag-end="onDragEnd"

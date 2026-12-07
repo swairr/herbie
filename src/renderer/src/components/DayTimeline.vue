@@ -17,6 +17,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'drop-minutes', minutes: number): void
+  /** 拖拽经过时间轴:分钟数用于渲染落位占位;null 表示已离开。 */
+  (e: 'drag-over-minutes', minutes: number | null): void
 }>()
 
 const height = computed(() => gridHeight(props.range, props.pxPerMin))
@@ -33,19 +35,60 @@ const gridClass = computed(() => {
 
 const dropEnabled = computed(() => props.showPlan)
 
-function onDrop(e: DragEvent): void {
-  e.preventDefault()
-  if (!dropEnabled.value) return
+// dragenter/dragleave 会在子元素间成对冒泡,用计数判断真正离开时间轴,
+// 避免指针在轨道内移动时占位闪烁。
+let dragDepth = 0
+
+function minutesAt(e: DragEvent): number | null {
   const root = e.currentTarget as HTMLElement
   const area = root.querySelector('.area') as HTMLElement | null
-  if (!area) return
+  if (!area) return null
   const rect = area.getBoundingClientRect()
-  emit('drop-minutes', props.range.startMin + (e.clientY - rect.top) / props.pxPerMin)
+  const minutes = props.range.startMin + (e.clientY - rect.top) / props.pxPerMin
+  // 指针在表头 / 轨道上下边缘时夹回可见网格,落位占位不会跑到刻度之外。
+  return Math.max(props.range.startMin, Math.min(props.range.endMin, minutes))
+}
+
+function clearDragPreview(): void {
+  dragDepth = 0
+  emit('drag-over-minutes', null)
+}
+
+function onDragEnter(e: DragEvent): void {
+  e.preventDefault()
+  dragDepth += 1
+}
+
+function onDragOver(e: DragEvent): void {
+  e.preventDefault()
+  if (!dropEnabled.value) return
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  const minutes = minutesAt(e)
+  if (minutes !== null) emit('drag-over-minutes', minutes)
+}
+
+function onDragLeave(): void {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) emit('drag-over-minutes', null)
+}
+
+function onDrop(e: DragEvent): void {
+  e.preventDefault()
+  clearDragPreview()
+  if (!dropEnabled.value) return
+  const minutes = minutesAt(e)
+  if (minutes !== null) emit('drop-minutes', minutes)
 }
 </script>
 
 <template>
-  <div class="day-timeline" @dragover.prevent @drop="onDrop">
+  <div
+    class="day-timeline"
+    @dragenter="onDragEnter"
+    @dragover="onDragOver"
+    @dragleave="onDragLeave"
+    @drop="onDrop"
+  >
     <div class="heads" :class="gridClass">
       <div class="gutter"></div>
       <div v-if="showPlan" class="head">计划</div>

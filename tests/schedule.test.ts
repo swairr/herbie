@@ -15,6 +15,7 @@ import {
   expandGridRange,
   gridRangeIncluding,
   dragSelection,
+  dropRangeAt,
   DEFAULT_GRID_START_MIN,
   DEFAULT_GRID_END_MIN
 } from '@shared/schedule'
@@ -219,6 +220,28 @@ describe('dragSelection', () => {
   it('rejects non-finite input', () => {
     expect(dragSelection(Number.NaN, 600)).toBeNull()
     expect(dragSelection(540, Number.POSITIVE_INFINITY)).toBeNull()
+  })
+})
+
+describe('dropRangeAt', () => {
+  it('snaps the drop point and keeps the drag duration', () => {
+    expect(dropRangeAt(542, 60)).toEqual({ startMin: 540, endMin: 600 })
+    expect(dropRangeAt(548, 90)).toEqual({ startMin: 555, endMin: 645 })
+  })
+
+  it('never creates a range shorter than one snap step', () => {
+    expect(dropRangeAt(540, 0)).toEqual({ startMin: 540, endMin: 555 })
+    expect(dropRangeAt(540, 5)).toEqual({ startMin: 540, endMin: 555 })
+  })
+
+  it('caps the start at 23:45 and the end at 23:59', () => {
+    expect(dropRangeAt(23 * 60 + 50, 60)).toEqual({ startMin: 1425, endMin: 1439 })
+    expect(dropRangeAt(24 * 60, 15)).toEqual({ startMin: 1425, endMin: 1439 })
+  })
+
+  it('treats non-finite input as the snap step', () => {
+    expect(dropRangeAt(Number.NaN, 60)).toEqual({ startMin: 0, endMin: 60 })
+    expect(dropRangeAt(540, Number.NaN)).toEqual({ startMin: 540, endMin: 555 })
   })
 })
 

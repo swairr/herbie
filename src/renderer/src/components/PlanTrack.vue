@@ -25,6 +25,8 @@ const props = defineProps<{
   now: Date
   draft: MinuteRange | null
   draftBusy: boolean
+  /** 拖拽落位占位:吸附后的目标时间段(拖入待办 / 拖动已有块共用)。 */
+  dropPreview: MinuteRange | null
 }>()
 
 const emit = defineEmits<{
@@ -55,6 +57,19 @@ interface SelectState {
 const resizing = ref<ResizeState | null>(null)
 const selecting = ref<SelectState | null>(null)
 const trackEl = ref<HTMLElement | null>(null)
+
+const dropPreviewStyle = computed(() => {
+  const p = props.dropPreview
+  if (!p) return null
+  return {
+    top: `${topFor(p.startMin, props.range, props.pxPerMin)}px`,
+    height: `${heightFor(p.startMin, p.endMin, props.range, props.pxPerMin)}px`
+  }
+})
+const dropPreviewLabel = computed(() => {
+  const p = props.dropPreview
+  return p ? `${minutesToTime(p.startMin)}–${minutesToTime(p.endMin)}` : ''
+})
 
 const preview = computed(() => {
   const s = selecting.value
@@ -135,6 +150,12 @@ function isOverdue(t: Todo): boolean {
 
 function actualOf(id: string): number {
   return props.actualMs[id] ?? 0
+}
+
+/** 块头显示的计划结束时刻:缩放预览时显示会落下的新时刻。 */
+function displayEnd(b: PositionedBlock): string | null {
+  const r = resizing.value
+  return r?.id === b.todo.id ? minutesToTime(r.preview) : b.todo.plannedEnd
 }
 
 function styleFor(b: PositionedBlock): Record<string, string> {
@@ -220,7 +241,7 @@ onBeforeUnmount(() => {
       @keydown="onBlockKeydown(b, $event)"
     >
       <div class="block-time">
-        <span>{{ b.todo.plannedStart }}–{{ b.todo.plannedEnd }}</span>
+        <span>{{ b.todo.plannedStart }}–{{ displayEnd(b) }}</span>
         <span v-if="isOverdue(b.todo)" class="block-overdue">超期</span>
       </div>
       <div class="block-title" :class="{ strikethrough: !!b.todo.completedAt }">
@@ -248,6 +269,10 @@ onBeforeUnmount(() => {
       :style="{ top: `${preview?.top ?? 0}px`, height: `${preview?.height ?? 0}px` }"
     >
       <span class="selection-label">{{ preview?.label }}</span>
+    </div>
+
+    <div v-if="dropPreviewStyle" class="drop-preview" :style="dropPreviewStyle" aria-hidden="true">
+      <span class="drop-preview-label">{{ dropPreviewLabel }}</span>
     </div>
 
     <PlanDraft
@@ -349,6 +374,29 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   background: var(--accent-soft);
   pointer-events: none;
+}
+.drop-preview {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  border: 1px dashed var(--accent);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.drop-preview-label {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .selection-label {
   position: absolute;

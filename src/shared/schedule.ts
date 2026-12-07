@@ -82,6 +82,22 @@ export function dragSelection(
   return { startMin, endMin }
 }
 
+/**
+ * 拖拽落点:把指针处的分钟吸附到 `step`,以 `durationMin` 为时长得到落位区间。
+ * 起点最多到 23:45、终点最多 23:59(计划时段不接受 24:00)。
+ * 拖拽占位与真正写入计划时段共用这一计算,保证「看到的位置」就是「落下的位置」。
+ */
+export function dropRangeAt(
+  minutes: number,
+  durationMin: number,
+  step = SNAP_MINUTES
+): MinuteRange {
+  const startMin = Math.min(snapMinutes(minutes, step), 24 * 60 - step)
+  const duration = Math.max(step, Math.round(Number.isFinite(durationMin) ? durationMin : step))
+  const endMin = Math.min(startMin + duration, 24 * 60 - 1)
+  return { startMin, endMin }
+}
+
 /** 计划时段是否已超期:未完成 + 有时间段看结束时刻,仅日期看自然日是否已过。 */
 export function isSlotOverdue(
   todo: Pick<Todo, 'completedAt' | 'deletedAt' | 'plannedDate' | 'plannedStart' | 'plannedEnd'>,
