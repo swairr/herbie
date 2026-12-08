@@ -56,7 +56,27 @@ interface SelectState {
 
 const resizing = ref<ResizeState | null>(null)
 const selecting = ref<SelectState | null>(null)
+const draggingId = ref<string | null>(null)
 const trackEl = ref<HTMLElement | null>(null)
+
+/** 1×1 透明 GIF:拖动计划块时替换浏览器原生拖影,只保留吸附后的落位占位框。 */
+const TRANSPARENT_DRAG_IMAGE = new Image()
+TRANSPARENT_DRAG_IMAGE.src =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+
+function onBlockDragStart(b: PositionedBlock, e: DragEvent): void {
+  draggingId.value = b.todo.id
+  // 原生拖影跟手、占位框吸附,两者同时出现会重复且错位;块拖动只保留后者。
+  if (e.dataTransfer && TRANSPARENT_DRAG_IMAGE.complete) {
+    e.dataTransfer.setDragImage(TRANSPARENT_DRAG_IMAGE, 0, 0)
+  }
+  emit('drag-start', b.todo, e)
+}
+
+function onBlockDragEnd(): void {
+  draggingId.value = null
+  emit('drag-end')
+}
 
 const dropPreviewStyle = computed(() => {
   const p = props.dropPreview
@@ -229,12 +249,13 @@ onBeforeUnmount(() => {
       :class="{
         done: !!b.todo.completedAt,
         overdue: isOverdue(b.todo),
-        resizing: resizing?.id === b.todo.id
+        resizing: resizing?.id === b.todo.id,
+        dragging: draggingId === b.todo.id
       }"
       :style="styleFor(b)"
       draggable="true"
-      @dragstart="emit('drag-start', b.todo, $event)"
-      @dragend="emit('drag-end')"
+      @dragstart="onBlockDragStart(b, $event)"
+      @dragend="onBlockDragEnd"
       role="button"
       tabindex="0"
       @click="emit('open', b.todo)"
@@ -323,6 +344,10 @@ onBeforeUnmount(() => {
 .block.overdue {
   border-color: var(--danger);
   background: rgba(255, 107, 107, 0.12);
+}
+/* 拖动中原块只作来源提示,视觉焦点交给吸附占位框。 */
+.block.dragging {
+  opacity: 0.3;
 }
 .block-time {
   line-height: 1.2;
