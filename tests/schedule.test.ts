@@ -17,6 +17,7 @@ import {
   dragSelection,
   shouldFollowTodayOnOpen,
   dropRangeAt,
+  moveRangeTo,
   DEFAULT_GRID_START_MIN,
   DEFAULT_GRID_END_MIN
 } from '@shared/schedule'
@@ -257,6 +258,40 @@ describe('dropRangeAt', () => {
   it('treats non-finite input as the snap step', () => {
     expect(dropRangeAt(Number.NaN, 60)).toEqual({ startMin: 0, endMin: 60 })
     expect(dropRangeAt(540, Number.NaN)).toEqual({ startMin: 540, endMin: 555 })
+  })
+})
+
+describe('moveRangeTo', () => {
+  it('keeps the grabbed point stable so the block does not jump on drag start', () => {
+    // 10:00–11:00 的块从中间(偏移 30 分钟)抓起,指针仍在 10:30 时占位框不移动。
+    expect(moveRangeTo(10 * 60 + 30, 30, 60)).toEqual({ startMin: 10 * 60, endMin: 11 * 60 })
+  })
+
+  it('dragging the pointer up moves the block earlier', () => {
+    // 指针从 10:30 上移到 10:15,原块开始时间应提前到 09:45 而不是 10:15。
+    expect(moveRangeTo(10 * 60 + 15, 30, 60)).toEqual({
+      startMin: 9 * 60 + 45,
+      endMin: 10 * 60 + 45
+    })
+  })
+
+  it('treats an invalid or negative grab offset as zero', () => {
+    expect(moveRangeTo(10 * 60 + 30, -10, 60)).toEqual({
+      startMin: 10 * 60 + 30,
+      endMin: 11 * 60 + 30
+    })
+    expect(moveRangeTo(10 * 60 + 30, Number.NaN, 60)).toEqual({
+      startMin: 10 * 60 + 30,
+      endMin: 11 * 60 + 30
+    })
+  })
+
+  it('keeps the grabbed point for a short block rendered with a minimum height', () => {
+    // 15 分钟的块可能被最小高度撑到约 30 分钟的视觉高度:抓在下缘也不应该跳。
+    expect(moveRangeTo(10 * 60 + 45, 45, 15)).toEqual({
+      startMin: 10 * 60,
+      endMin: 10 * 60 + 15
+    })
   })
 })
 

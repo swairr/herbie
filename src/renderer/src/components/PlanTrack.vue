@@ -31,7 +31,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'open', todo: Todo): void
-  (e: 'drag-start', todo: Todo, ev: DragEvent): void
+  (e: 'drag-start', todo: Todo, ev: DragEvent, grabOffsetMin: number): void
   (e: 'drag-end'): void
   (e: 'reschedule', todo: Todo, startMin: number, endMin: number): void
   (e: 'select-range', startMin: number, endMin: number): void
@@ -64,13 +64,21 @@ const TRANSPARENT_DRAG_IMAGE = new Image()
 TRANSPARENT_DRAG_IMAGE.src =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
 
+function grabOffsetMinutes(e: DragEvent): number {
+  const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
+  if (!el) return 0
+  const rect = el.getBoundingClientRect()
+  return (e.clientY - rect.top) / props.pxPerMin
+}
+
 function onBlockDragStart(b: PositionedBlock, e: DragEvent): void {
   draggingId.value = b.todo.id
   // 原生拖影跟手、占位框吸附,两者同时出现会重复且错位;块拖动只保留后者。
   if (e.dataTransfer && TRANSPARENT_DRAG_IMAGE.complete) {
     e.dataTransfer.setDragImage(TRANSPARENT_DRAG_IMAGE, 0, 0)
   }
-  emit('drag-start', b.todo, e)
+  // 把抓取点在块内的偏移交给上层:落位时保持该偏移,避免占位框跳到指针顶部。
+  emit('drag-start', b.todo, e, grabOffsetMinutes(e))
 }
 
 function onBlockDragEnd(): void {

@@ -5,12 +5,12 @@ import { localDateString } from '@shared/time'
 import {
   addLocalDays,
   dayOfMonth,
-  dropRangeAt,
   formatPlanLabel,
   gridRangeIncluding,
   isSlotOverdue,
   layoutDay,
   minutesToTime,
+  moveRangeTo,
   shouldFollowTodayOnOpen,
   timeToMinutes,
   weekDates,
@@ -97,6 +97,8 @@ const dragId = ref<string | null>(null)
 const dragDuration = ref(60)
 /** 拖拽经过时间轴时的指针分钟数(尚未吸附);用于渲染落位占位。 */
 const dragOverMin = ref<number | null>(null)
+/** 从时间块开始拖动时的抓取偏移(分钟):指针距块顶的距离,落位时保持不变。 */
+const dragGrabOffsetMin = ref(0)
 const timelineScrollEl = ref<HTMLElement | null>(null)
 const draftRange = ref<MinuteRange | null>(null)
 const draftBusy = ref(false)
@@ -127,10 +129,10 @@ const todoTitles = computed<Record<string, string>>(() => {
 })
 
 const planBlocks = computed(() => layoutDay(dayTodos.value, MIN_BLOCK_PX / pxPerMin.value))
-/** 落位占位与真正写入共用 `dropRangeAt`,所见即所得。 */
+/** 落位占位与真正写入共用 `moveRangeTo`,所见即所得。 */
 const dropPreview = computed<MinuteRange | null>(() =>
   dragId.value !== null && dragOverMin.value !== null
-    ? dropRangeAt(dragOverMin.value, dragDuration.value, SNAP)
+    ? moveRangeTo(dragOverMin.value, dragGrabOffsetMin.value, dragDuration.value, SNAP)
     : null
 )
 const actualMs = computed(() => actualMsByTodo(segments.value, now.value))
@@ -357,9 +359,10 @@ async function toggleDone(t: Todo): Promise<void> {
   }
 }
 
-function onDragStart(t: Todo, e: DragEvent): void {
+function onDragStart(t: Todo, e: DragEvent, grabOffsetMin = 0): void {
   dragId.value = t.id
   dragOverMin.value = null
+  dragGrabOffsetMin.value = Number.isFinite(grabOffsetMin) ? grabOffsetMin : 0
   const start = timeToMinutes(t.plannedStart)
   const end = timeToMinutes(t.plannedEnd)
   dragDuration.value = start !== null && end !== null && end > start ? end - start : 60
@@ -372,6 +375,7 @@ function onDragStart(t: Todo, e: DragEvent): void {
 function onDragEnd(): void {
   dragId.value = null
   dragOverMin.value = null
+  dragGrabOffsetMin.value = 0
 }
 
 /** 拖拽经过时间轴:只有自家拖拽(有 dragId)才显示占位,外部文件拖入不显示。 */
@@ -381,10 +385,12 @@ function onDragOverMinutes(minutes: number | null): void {
 
 async function onTimelineDrop(minutes: number): Promise<void> {
   const id = dragId.value
+  const grabOffsetMin = dragGrabOffsetMin.value
   dragId.value = null
   dragOverMin.value = null
+  dragGrabOffsetMin.value = 0
   if (!id) return
-  const { startMin, endMin } = dropRangeAt(minutes, dragDuration.value, SNAP)
+  const { startMin, endMin } = moveRangeTo(minutes, grabOffsetMin, dragDuration.value, SNAP)
   await assign(id, {
     plannedDate: day.value,
     plannedStart: minutesToTime(startMin),

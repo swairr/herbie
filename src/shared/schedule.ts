@@ -98,6 +98,23 @@ export function dropRangeAt(
   return { startMin, endMin }
 }
 
+/**
+ * 拖动已有时间块:按「指针位置 - 抓取偏移」换算落位区间,使指针在块内的相对位置
+ * 保持不变(抓起时占位框不会跳到指针顶部,向上拖也会让开始时间变早)。
+ * `grabOffsetMin` 是按下点距块顶的分钟数;负值按 0 处理,超出时长也保留,
+ * 这样最小高度块(视觉高度大于时间跨度)抓起时同样不会跳。
+ */
+export function moveRangeTo(
+  pointerMinutes: number,
+  grabOffsetMin: number,
+  durationMin: number,
+  step = SNAP_MINUTES
+): MinuteRange {
+  const duration = Math.max(step, Math.round(Number.isFinite(durationMin) ? durationMin : step))
+  const offset = Math.max(0, Number.isFinite(grabOffsetMin) ? grabOffsetMin : 0)
+  return dropRangeAt(pointerMinutes - offset, duration, step)
+}
+
 /** 计划时段是否已超期:未完成 + 有时间段看结束时刻,仅日期看自然日是否已过。 */
 export function isSlotOverdue(
   todo: Pick<Todo, 'completedAt' | 'deletedAt' | 'plannedDate' | 'plannedStart' | 'plannedEnd'>,
