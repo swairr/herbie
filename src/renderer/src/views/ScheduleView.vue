@@ -11,6 +11,7 @@ import {
   isSlotOverdue,
   layoutDay,
   minutesToTime,
+  shouldFollowTodayOnOpen,
   timeToMinutes,
   weekDates,
   weekdayLabel,
@@ -43,6 +44,8 @@ const SNAP = SNAP_MINUTES
 type NarrowTrack = 'plan' | 'actual' | 'journal'
 
 const day = ref(todayLocal())
+/** 用户是否仍停留在「今天」(手动切到其他日期后为 false),用于跨天打开窗口时跟随。 */
+const followToday = ref(true)
 const weekTodos = ref<Todo[]>([])
 const allTodos = ref<Todo[]>([])
 const segments = ref<Segment[]>([])
@@ -470,6 +473,12 @@ function onMediaChange(): void {
 function onVisibility(): void {
   if (document.hidden) return
   now.value = new Date()
+  // 跨天:隐藏/最小化期间日期翻页,且此前停留在「今天」→ 打开窗口时切到新的一天,
+  // watch(day) 会刷新数据并滚动到当前时间。
+  if (shouldFollowTodayOnOpen(followToday.value, day.value, today.value)) {
+    day.value = today.value
+    return
+  }
   // 从托盘/最小化回来等同一次「打开」:时间线的当前位置若已滚出视野,重新定位。
   void refresh().then(async () => {
     if (disposed) return
@@ -524,7 +533,8 @@ function scrollToCurrentTime(): void {
   el.scrollTop = Math.min(Math.max(0, target), max)
 }
 
-watch(day, async () => {
+watch(day, async (d) => {
+  followToday.value = d === today.value
   draftRange.value = null
   await refresh()
   if (disposed) return

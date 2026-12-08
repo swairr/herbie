@@ -142,6 +142,18 @@ export function startOfWeek(day: string): string {
 }
 
 /** 所在周的 7 天(周一 → 周日)。 */
+/**
+ * 打开窗口时是否应把视图切回「今天」:只有此前停留在今天、且期间跨天,
+ * 才跟随新的一天;用户正在查看其他日期时不打扰。
+ */
+export function shouldFollowTodayOnOpen(
+  followingToday: boolean,
+  viewedDay: string,
+  today: string
+): boolean {
+  return followingToday && viewedDay !== today
+}
+
 export function weekDates(day: string): string[] {
   const start = startOfWeek(day)
   return Array.from({ length: 7 }, (_, i) => addLocalDays(start, i))

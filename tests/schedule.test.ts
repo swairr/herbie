@@ -15,6 +15,7 @@ import {
   expandGridRange,
   gridRangeIncluding,
   dragSelection,
+  shouldFollowTodayOnOpen,
   dropRangeAt,
   DEFAULT_GRID_START_MIN,
   DEFAULT_GRID_END_MIN
@@ -197,6 +198,20 @@ describe('layoutDay', () => {
       todo({ id: 'bad', plannedStart: '10:00', plannedEnd: '09:00' })
     ])
     expect(out).toEqual([])
+  })
+})
+
+describe('shouldFollowTodayOnOpen', () => {
+  it('follows the new day only when the view was on today', () => {
+    expect(shouldFollowTodayOnOpen(true, '2026-12-08', '2026-12-09')).toBe(true)
+  })
+
+  it('does nothing when today has not changed', () => {
+    expect(shouldFollowTodayOnOpen(true, '2026-12-09', '2026-12-09')).toBe(false)
+  })
+
+  it('never hijacks a view the user moved to another day', () => {
+    expect(shouldFollowTodayOnOpen(false, '2026-12-01', '2026-12-09')).toBe(false)
   })
 })
 
