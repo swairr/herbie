@@ -489,16 +489,6 @@ pub fn update_apply(app: AppHandle) -> Result<(), String> {
 }
 
 fn apply_inner(app: &AppHandle) {
-    // 关闭证书校验时链路上的中间人可同时篡改清单与哈希:只允许检查,不自动替换。
-    if cert_check_bypassed() {
-        fail(
-            app,
-            "安全策略",
-            "已开启「绕过证书校验」,出于安全考虑不自动替换;请关闭该设置后重试,或手动下载更新"
-                .to_string(),
-        );
-        return;
-    }
     let manifest = match fetch_manifest() {
         Ok(m) => m,
         Err(e) => {

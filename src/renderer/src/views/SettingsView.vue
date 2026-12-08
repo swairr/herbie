@@ -326,7 +326,7 @@ onBeforeUnmount(() => {
           <input type="checkbox" v-model="updateSkipCertCheck" @change="onToggleUpdateSkipCert" />
           <span>绕过证书校验</span>
         </div>
-        <em class="hint">默认校验更新服务器证书；开启后只允许检查、不自动替换（存在安全风险）</em>
+        <em class="hint">默认校验更新服务器证书；开启后自更新会跳过证书校验，存在中间人风险</em>
       </label>
       <p v-if="updateSkipCertError" class="error">{{ updateSkipCertError }}</p>
 
