@@ -27,6 +27,25 @@ export function shouldHideOnEscape(e: {
   return e.key === 'Escape' && !isComposingKeyboardEvent(e) && !e.defaultPrevented
 }
 
+/**
+ * Ctrl+N 快速创建:只认纯 Ctrl+N(不叠加 Shift/Alt/Meta),输入法组合态与
+ * 已被内层消费的事件不触发,避免和浏览器/弹层快捷键互相抢。
+ */
+export function isQuickCreateShortcut(e: {
+  key: string
+  ctrlKey: boolean
+  altKey?: boolean
+  shiftKey?: boolean
+  metaKey?: boolean
+  isComposing?: boolean
+  keyCode?: number
+  defaultPrevented?: boolean
+}): boolean {
+  if (isComposingKeyboardEvent(e) || e.defaultPrevented) return false
+  if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return false
+  return e.key.toLowerCase() === 'n'
+}
+
 export type KeyboardCapture = {
   key: string
   ctrlKey: boolean

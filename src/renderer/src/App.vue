@@ -7,7 +7,8 @@ import JournalView from './views/JournalView.vue'
 import SettingsView from './views/SettingsView.vue'
 import QuickAddView from './views/QuickAddView.vue'
 import { activityEnabled, loadActivityEnabled } from './composables/useActivityEnabled'
-import { shouldHideOnEscape } from './utils'
+import { QUICK_CREATE_EVENT } from './composables/useQuickCreate'
+import { isQuickCreateShortcut, shouldHideOnEscape } from './utils'
 
 interface RouteDef {
   component: Component
@@ -56,12 +57,23 @@ function dismissNotice(): void {
 }
 
 /**
- * Esc 隐藏主窗口到托盘(Quick Add 窗口由 QuickAddView 自己处理 Esc)。
+ * 主窗口全局快捷键:
+ * - Ctrl+N:按当前页签分发「快速创建」(待办/日程 → 待办输入,日志 → 新建日志);
+ *   始终 preventDefault,避免 WebView 的浏览器默认行为(新窗口)。
+ * - Esc:隐藏主窗口到托盘(Quick Add 窗口由 QuickAddView 自己处理 Esc)。
  * 弹层 / 行内编辑会先消费 Esc(stopPropagation 或 preventDefault);焦点意外落在
  * 弹层外时也先让弹层关闭,避免把正在编辑的窗口整个藏掉。
  */
 function onGlobalKeydown(e: KeyboardEvent): void {
-  if (route.value === 'quickadd' || !shouldHideOnEscape(e)) return
+  if (route.value === 'quickadd') return
+  if (isQuickCreateShortcut(e)) {
+    e.preventDefault()
+    // 弹层已打开时不再叠开新创建,保护未保存内容。
+    if (document.querySelector('[role="dialog"]')) return
+    window.dispatchEvent(new Event(QUICK_CREATE_EVENT))
+    return
+  }
+  if (!shouldHideOnEscape(e)) return
   if (document.querySelector('[role="dialog"]')) return
   e.preventDefault()
   void window.api.window.mainHide().catch((err) => {

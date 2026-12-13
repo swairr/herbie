@@ -22,6 +22,7 @@ import { actualMsByTodo, aggregateDaySegments, placeJournals } from '@shared/tim
 import { groupItems, isActivationKey, isComposingKeyboardEvent, journalHead } from '../utils'
 import { useAddTodo } from '../composables/useAddTodo'
 import { activityEnabled } from '../composables/useActivityEnabled'
+import { useQuickCreate } from '../composables/useQuickCreate'
 import {
   clampPxPerMin,
   MIN_ACTUAL_BLOCK_PX,
@@ -312,8 +313,15 @@ function openJournalCreate(): void {
 
 async function focusAddTodo(): Promise<void> {
   await nextTick()
+  addTitleInput.value?.scrollIntoView({ block: 'center' })
   addTitleInput.value?.focus()
+  addTitleInput.value?.select()
 }
+
+/** 日程页归入待办类页签:Ctrl+N 聚焦右侧「添加待办」,不另开弹层。 */
+useQuickCreate(() => {
+  void focusAddTodo()
+})
 
 async function submitAddTodo(): Promise<void> {
   try {
@@ -594,7 +602,7 @@ onBeforeUnmount(() => {
     <header class="page-header">
       <h1>日程</h1>
       <div class="page-actions">
-        <button :disabled="addAdding" @click="focusAddTodo">+ 待办</button>
+        <button :disabled="addAdding" title="Ctrl+N" @click="focusAddTodo">+ 待办</button>
         <button class="primary" @click="openJournalCreate">+ 日志</button>
       </div>
     </header>
@@ -762,7 +770,7 @@ onBeforeUnmount(() => {
               ref="addTitleInput"
               v-model="newTodoTitle"
               spellcheck="false"
-              placeholder="添加待办，回车提交"
+              placeholder="添加待办，回车提交（Ctrl+N）"
               @keydown="onAddTodoKeydown"
             />
           </section>

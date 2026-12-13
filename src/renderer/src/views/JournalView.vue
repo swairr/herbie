@@ -13,6 +13,7 @@ import {
 } from '@shared/journal-calendar'
 import JournalEditor from '../components/JournalEditor.vue'
 import { useErrorToast } from '../composables/useErrorToast'
+import { useQuickCreate } from '../composables/useQuickCreate'
 import { journalHead } from '../utils'
 
 type ViewMode = 'day' | 'week' | 'month'
@@ -142,6 +143,9 @@ function openCreate(): void {
   editorOpen.value = true
 }
 
+/** 日志页 Ctrl+N:按当前选中日打开新建日志弹层。 */
+useQuickCreate(openCreate)
+
 function openEdit(e: JournalEntry): void {
   editingEntry.value = e
   editorOpen.value = true
@@ -211,7 +215,7 @@ onBeforeUnmount(() => {
             {{ m.label }}
           </button>
         </div>
-        <button class="primary" @click="openCreate">新建条目</button>
+        <button class="primary" title="Ctrl+N" @click="openCreate">新建条目</button>
         <button :disabled="exporting" @click="doExport">
           {{ exporting ? '导出中…' : '导出所选日' }}
         </button>
@@ -674,9 +678,6 @@ onBeforeUnmount(() => {
   .month-cell {
     min-height: 56px;
     padding: 4px;
-  }
-  .month-cell-head .wd {
-    display: none;
   }
   .month-entries {
     display: none;

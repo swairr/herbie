@@ -10,6 +10,7 @@ import ScheduleEditor from '../components/ScheduleEditor.vue'
 import { useAddTodo } from '../composables/useAddTodo'
 import { useErrorToast } from '../composables/useErrorToast'
 import { activityEnabled } from '../composables/useActivityEnabled'
+import { useQuickCreate } from '../composables/useQuickCreate'
 
 const all = ref<Todo[]>([])
 const labels = ref<LabelCount[]>([])
@@ -76,6 +77,18 @@ async function submitAdd(): Promise<void> {
     showError(e)
   }
 }
+
+/** Ctrl+N:聚焦「添加待办」标题输入,已在视口外时滚回来。 */
+async function quickCreate(): Promise<void> {
+  await nextTick()
+  addTitleInput.value?.scrollIntoView({ block: 'center' })
+  addTitleInput.value?.focus()
+  addTitleInput.value?.select()
+}
+
+useQuickCreate(() => {
+  void quickCreate()
+})
 
 const filter = computed<TodoFilter>(() => ({
   labels: selected.value.size ? Array.from(selected.value) : undefined
@@ -366,7 +379,7 @@ onBeforeUnmount(() => {
         ref="addTitleInput"
         v-model="newTitle"
         spellcheck="false"
-        placeholder="添加待办…"
+        placeholder="添加待办…（Ctrl+N）"
         @keydown="onAddTitleKeydown"
       />
       <textarea

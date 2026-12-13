@@ -4,6 +4,7 @@ import {
   groupItems,
   isComposingKeyboardEvent,
   isActivationKey,
+  isQuickCreateShortcut,
   journalHead,
   shouldHideOnEscape
 } from '../src/renderer/src/utils'
@@ -145,5 +146,26 @@ describe('shouldHideOnEscape', () => {
 
   it('lets inner dialogs or inline editors consume Escape first', () => {
     expect(shouldHideOnEscape({ key: 'Escape', defaultPrevented: true })).toBe(false)
+  })
+})
+
+describe('isQuickCreateShortcut', () => {
+  it('accepts a plain Ctrl+N (case-insensitive)', () => {
+    expect(isQuickCreateShortcut({ key: 'n', ctrlKey: true })).toBe(true)
+    expect(isQuickCreateShortcut({ key: 'N', ctrlKey: true })).toBe(true)
+  })
+
+  it('rejects N without Ctrl or with extra modifiers', () => {
+    expect(isQuickCreateShortcut({ key: 'n', ctrlKey: false })).toBe(false)
+    expect(isQuickCreateShortcut({ key: 'n', ctrlKey: true, shiftKey: true })).toBe(false)
+    expect(isQuickCreateShortcut({ key: 'n', ctrlKey: true, altKey: true })).toBe(false)
+    expect(isQuickCreateShortcut({ key: 'n', ctrlKey: true, metaKey: true })).toBe(false)
+  })
+
+  it('rejects other keys, IME composition and consumed events', () => {
+    expect(isQuickCreateShortcut({ key: 'm', ctrlKey: true })).toBe(false)
+    expect(isQuickCreateShortcut({ key: 'n', ctrlKey: true, isComposing: true })).toBe(false)
+    expect(isQuickCreateShortcut({ key: 'n', ctrlKey: true, keyCode: 229 })).toBe(false)
+    expect(isQuickCreateShortcut({ key: 'n', ctrlKey: true, defaultPrevented: true })).toBe(false)
   })
 })
