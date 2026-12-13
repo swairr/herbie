@@ -1,5 +1,5 @@
 import type { Todo } from './types'
-import { formatLocalShort } from './time'
+import { formatDateWithWeekday, formatLocalShort } from './time'
 
 // Pure markdown exporter. Single source ordering: pending (createdAt desc) then
 // done (completedAt desc). Soft-deleted todos are excluded. Stable id is preserved
@@ -11,10 +11,11 @@ function indent(line: string): string {
 
 function planLabel(t: Todo): string | null {
   if (!t.plannedDate) return null
+  const day = formatDateWithWeekday(t.plannedDate)
   if (t.plannedStart && t.plannedEnd) {
-    return `计划：${t.plannedDate} ${t.plannedStart}–${t.plannedEnd}`
+    return `计划：${day} ${t.plannedStart}–${t.plannedEnd}`
   }
-  return `计划：${t.plannedDate}`
+  return `计划：${day}`
 }
 
 function renderItem(t: Todo): string[] {

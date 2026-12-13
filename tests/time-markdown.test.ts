@@ -18,7 +18,7 @@ function mk(p: Partial<Segment>): Segment {
 describe('exportTimeMarkdown', () => {
   it('renders the day heading and table headers', () => {
     const out = exportTimeMarkdown('2026-08-03', [])
-    expect(out).toContain('# 时间记录 2026-08-03')
+    expect(out).toContain('# 时间记录 2026-08-03 周一')
     expect(out).toContain('## 进程时长排行')
     expect(out).toContain('## Todo 时长排行')
     expect(out).toContain('## 片段清单')

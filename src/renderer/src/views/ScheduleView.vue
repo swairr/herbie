@@ -605,6 +605,7 @@ onBeforeUnmount(() => {
       <div class="date-controls">
         <button class="nav-btn" title="前一天" @click="shiftDay(-1)">‹</button>
         <input class="date-input" type="date" :value="day" @change="onDayInput" />
+        <span class="date-weekday">{{ weekdayLabel(day) }}</span>
         <button class="nav-btn" title="后一天" @click="shiftDay(1)">›</button>
         <button class="ghost" @click="goToday">今天</button>
         <button
@@ -868,6 +869,12 @@ onBeforeUnmount(() => {
 .date-input {
   width: 138px;
   padding: 4px 8px;
+}
+.date-weekday {
+  min-width: 2.4em;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }
 .weekstrip {
   display: grid;

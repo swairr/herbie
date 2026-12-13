@@ -19,7 +19,7 @@ function make(partial: Partial<JournalEntry>): JournalEntry {
 describe('exportJournalMarkdown', () => {
   it('renders only the day header for empty input', () => {
     const out = exportJournalMarkdown('2026-08-04', [])
-    expect(out.trim()).toBe('# 日志 2026-08-04')
+    expect(out.trim()).toBe('# 日志 2026-08-04 周二')
   })
 
   it('renders an entry with a title, its body, and a stable id comment', () => {

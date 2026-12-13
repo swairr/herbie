@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import type { JournalEntry } from '@shared/types'
-import { formatLocalShort, localDateString } from '@shared/time'
+import { formatLocalShort, localDateString, weekdayShort } from '@shared/time'
 import { parseLabels } from '@shared/labels'
 import JournalEditor from '../components/JournalEditor.vue'
 import { useErrorToast } from '../composables/useErrorToast'
@@ -103,6 +103,7 @@ onMounted(refresh)
     <section class="daybar">
       <button @click="shiftDay(-1)">‹</button>
       <input type="date" :value="day" @change="onDayInput" />
+      <span class="date-weekday">{{ weekdayShort(day) }}</span>
       <button @click="shiftDay(1)">›</button>
       <button
         class="ghost"
@@ -146,6 +147,12 @@ onMounted(refresh)
 </template>
 
 <style scoped>
+.date-weekday {
+  min-width: 2.4em;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
 .entries {
   display: flex;
   flex-direction: column;

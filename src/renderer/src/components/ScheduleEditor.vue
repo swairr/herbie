@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { Todo, TodoSchedule } from '@shared/types'
 import { parseLabels } from '@shared/labels'
+import { weekdayShort } from '@shared/time'
 
 const props = defineProps<{
   todo: Todo
@@ -129,7 +130,9 @@ async function toggleDone(): Promise<void> {
     <p v-if="labels.length" class="hint">将解析标签：{{ labels.join(', ') }}</p>
 
     <label class="field">
-      <span>计划日期</span>
+      <span
+        >计划日期 <em class="weekday-hint">{{ weekdayShort(date) }}</em></span
+      >
       <input v-model="date" type="date" />
     </label>
 
@@ -194,6 +197,10 @@ async function toggleDone(): Promise<void> {
   margin: 0;
   font-size: 11px;
   color: var(--muted);
+}
+.weekday-hint {
+  font-style: normal;
+  color: var(--text);
 }
 .error {
   color: var(--danger);

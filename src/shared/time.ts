@@ -8,7 +8,46 @@ function pad(n: number): string {
   return n < 10 ? '0' + n : String(n)
 }
 
-// Format an ISO timestamp as local "YYYY-MM-DD HH:mm".
+// Local weekday label. Indexed by `Date#getDay()` (Sunday first), so callers can
+// append it to any date display without re-deriving the calendar.
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+/**
+ * Weekday label ("周一" … "周日") for a local calendar day `YYYY-MM-DD`; empty string
+ * for malformed input. Shared by schedule week strips and every date-with-weekday
+ * display so the labels can never drift.
+ */
+export function weekdayShort(day: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (!m) return ''
+  const y = Number(m[1])
+  const mo = Number(m[2])
+  const da = Number(m[3])
+  const d = new Date(y, mo - 1, da, 12, 0, 0, 0)
+  if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== da) return ''
+  return WEEKDAY_LABELS[d.getDay()]
+}
+
+/** `YYYY-MM-DD 周X`; malformed input is returned unchanged (no fake weekday). */
+export function formatDateWithWeekday(day: string): string {
+  const wd = weekdayShort(day)
+  return wd ? `${day} ${wd}` : day
+}
+
+/**
+ * Date-only display for an ISO timestamp or a bare `YYYY-MM-DD`: resolves the local
+ * calendar day first, then appends the weekday. Invalid input is returned unchanged.
+ */
+export function formatLocalDateWithWeekday(iso: string | null): string {
+  if (!iso) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return formatDateWithWeekday(iso)
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return formatDateWithWeekday(localDateString(iso))
+}
+
+// Format an ISO timestamp as local "YYYY-MM-DD 周X HH:mm". The weekday is part of
+// every displayed date (UI and markdown export) by product decision.
 export function formatLocalShort(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
@@ -18,7 +57,7 @@ export function formatLocalShort(iso: string | null): string {
   const da = pad(d.getDate())
   const h = pad(d.getHours())
   const mi = pad(d.getMinutes())
-  return `${y}-${mo}-${da} ${h}:${mi}`
+  return `${y}-${mo}-${da} ${WEEKDAY_LABELS[d.getDay()]} ${h}:${mi}`
 }
 
 // Local calendar date as "YYYY-MM-DD". Uses the runtime local timezone so ISO timestamps

@@ -1,5 +1,5 @@
 import type { JournalEntry } from './types'
-import { localTimeOfDay } from './time'
+import { formatDateWithWeekday, localTimeOfDay } from './time'
 
 // Pure markdown renderer for a single day's journal. §4 milestone-3 + ADR 0007: entries
 // ordered by local time-of-day (explicit `time` when present, otherwise the local clock
@@ -50,7 +50,7 @@ function renderEntry(e: JournalEntry): string[] {
 export function exportJournalMarkdown(day: string, entries: JournalEntry[]): string {
   const sorted = entries.filter((e) => !e.deletedAt).sort(compareJournals)
 
-  const lines: string[] = [`# 日志 ${day}`, '']
+  const lines: string[] = [`# 日志 ${formatDateWithWeekday(day)}`, '']
   for (const e of sorted) {
     lines.push(...renderEntry(e))
     lines.push('')

@@ -23,7 +23,7 @@ describe('exportMarkdown', () => {
   it('renders pending item with id comment and Created', () => {
     const out = exportMarkdown([make({ id: 'abc', title: 'Buy milk' })])
     expect(out).toContain('- [ ] Buy milk <!-- id:abc -->')
-    expect(out).toMatch(/Created: \d{4}-\d{2}-\d{2} \d{2}:\d{2}/)
+    expect(out).toMatch(/Created: \d{4}-\d{2}-\d{2} 周[一二三四五六日] \d{2}:\d{2}/)
   })
 
   it('renders done item with [x] and Completed line', () => {
@@ -35,7 +35,7 @@ describe('exportMarkdown', () => {
       })
     ])
     expect(out).toContain('- [x] Done <!-- id:d1 -->')
-    expect(out).toMatch(/Completed: \d{4}-\d{2}-\d{2} \d{2}:\d{2}/)
+    expect(out).toMatch(/Completed: \d{4}-\d{2}-\d{2} 周[一二三四五六日] \d{2}:\d{2}/)
   })
 
   it('indents multi-line detail by 4 spaces', () => {
@@ -116,7 +116,7 @@ describe('exportMarkdown', () => {
         plannedEnd: '10:00'
       })
     ])
-    expect(out).toContain('    计划：2026-11-02 09:00–10:00')
+    expect(out).toContain('    计划：2026-11-02 周一 09:00–10:00')
   })
 
   it('renders date-only plan and omits the line when unscheduled', () => {

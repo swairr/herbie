@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import ModalShell from './ModalShell.vue'
 import type { JournalEntry } from '@shared/types'
 import { parseLabels } from '@shared/labels'
+import { weekdayShort } from '@shared/time'
 
 // 抽出「日志编辑器」:旧「日志」页与日程时间线的日志轨 / 全天区共用。
 // `time` 可选:勾选后记录本地墙钟时刻,进入当天的日志窄轨(ADR 0007)。
@@ -76,7 +77,9 @@ async function save(): Promise<void> {
       <span v-if="labels.length" class="hint">将解析标签：{{ labels.join(', ') }}</span>
     </label>
     <label class="field">
-      <span>归属日</span>
+      <span
+        >归属日 <em class="weekday-hint">{{ weekdayShort(date) }}</em></span
+      >
       <input v-model="date" type="date" />
     </label>
     <label class="check-row">
@@ -118,6 +121,10 @@ async function save(): Promise<void> {
 .hint {
   font-size: 11px;
   color: var(--muted);
+}
+.weekday-hint {
+  font-style: normal;
+  color: var(--text);
 }
 .error {
   color: var(--danger);

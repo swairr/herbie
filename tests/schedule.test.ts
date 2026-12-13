@@ -142,22 +142,22 @@ describe('local day helpers', () => {
     expect(weekdayLabel('2026-11-08')).toBe('周日')
   })
 
-  it('formats dates relative to today', () => {
-    expect(formatPlanDate(TODAY, TODAY)).toBe('今天')
-    expect(formatPlanDate(addLocalDays(TODAY, 1), TODAY)).toBe('明天')
-    expect(formatPlanDate(addLocalDays(TODAY, -1), TODAY)).toBe('昨天')
-    expect(formatPlanDate('2026-12-25', TODAY)).toBe('12-25')
+  it('formats dates relative to today with weekday', () => {
+    expect(formatPlanDate(TODAY, TODAY)).toBe('今天 周一')
+    expect(formatPlanDate(addLocalDays(TODAY, 1), TODAY)).toBe('明天 周二')
+    expect(formatPlanDate(addLocalDays(TODAY, -1), TODAY)).toBe('昨天 周日')
+    expect(formatPlanDate('2026-12-25', TODAY)).toBe('12-25 周五')
   })
 
   it('formats a todo plan chip', () => {
     expect(formatPlanLabel(todo(), TODAY)).toBe('')
-    expect(formatPlanLabel(todo({ plannedDate: TODAY }), TODAY)).toBe('今天')
+    expect(formatPlanLabel(todo({ plannedDate: TODAY }), TODAY)).toBe('今天 周一')
     expect(
       formatPlanLabel(
         todo({ plannedDate: TODAY, plannedStart: '09:00', plannedEnd: '10:30' }),
         TODAY
       )
-    ).toBe('今天 09:00–10:30')
+    ).toBe('今天 周一 09:00–10:30')
   })
 })
 

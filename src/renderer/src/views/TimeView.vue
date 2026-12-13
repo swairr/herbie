@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Segment, Todo } from '@shared/types'
-import { formatLocalShort, localDateString, formatDuration, durationMs } from '@shared/time'
+import {
+  formatLocalShort,
+  localDateString,
+  formatDuration,
+  durationMs,
+  weekdayShort
+} from '@shared/time'
 import { aggregateByProcess, aggregateByTodo, aggregateIdle } from '@shared/segments-agg'
 import SegmentEditor from '../components/SegmentEditor.vue'
 import { useErrorToast } from '../composables/useErrorToast'
@@ -109,6 +115,7 @@ onMounted(refresh)
     <section class="daybar">
       <button @click="shiftDay(-1)">‹</button>
       <input type="date" :value="day" @change="onDayInput" />
+      <span class="date-weekday">{{ weekdayShort(day) }}</span>
       <button @click="shiftDay(1)">›</button>
       <button
         class="ghost"
@@ -204,6 +211,12 @@ onMounted(refresh)
 </template>
 
 <style scoped>
+.date-weekday {
+  min-width: 2.4em;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
 .cards {
   display: grid;
   grid-template-columns: 1fr 1fr;

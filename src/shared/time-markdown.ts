@@ -1,6 +1,6 @@
 import type { Segment } from './types'
 import { aggregateByProcess, aggregateByTodo, aggregateIdle } from './segments-agg'
-import { formatLocalShort, formatDuration } from './time'
+import { formatDateWithWeekday, formatLocalShort, formatDuration } from './time'
 
 function esc(s: string): string {
   return s.replace(/\|/g, '\\|').replace(/\n/g, ' ')
@@ -18,7 +18,7 @@ export function exportTimeMarkdown(
   const todoRows = aggregateByTodo(segments, todoTitles)
   const idleMs = aggregateIdle(segments)
 
-  const lines: string[] = [`# 时间记录 ${day}`, '']
+  const lines: string[] = [`# 时间记录 ${formatDateWithWeekday(day)}`, '']
 
   lines.push('## 进程时长排行', '')
   lines.push('| 进程 | 时长 |', '| --- | --- |')

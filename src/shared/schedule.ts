@@ -2,15 +2,13 @@
 // 计划日期/时刻均为本地语义(ADR 0005),不经过 UTC 瞬时换算。
 
 import type { Todo } from './types'
-import { localDateString } from './time'
+import { localDateString, weekdayShort } from './time'
 
 /** 时间轴拖动吸附粒度(分钟)。 */
 export const SNAP_MINUTES = 15
 /** 时间轴默认展示范围:06:00 – 24:00,有更早/更晚安排时由 `gridRange` 扩展。 */
 export const DEFAULT_GRID_START_MIN = 6 * 60
 export const DEFAULT_GRID_END_MIN = 24 * 60
-
-const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 function pad2(n: number): string {
   return n < 10 ? '0' + n : String(n)
@@ -176,15 +174,17 @@ export function weekDates(day: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addLocalDays(start, i))
 }
 
-/** 相对今天展示日期:今天 / 明天 / 昨天 / MM-DD。 */
+/** 相对今天展示日期并附周几:今天 周X / 明天 周X / 昨天 周X / MM-DD 周X。 */
 export function formatPlanDate(day: string, today: string): string {
+  const wd = weekdayShort(day)
+  const withWeekday = (label: string): string => (wd ? `${label} ${wd}` : label)
   const diff = dayDiff(today, day)
-  if (diff === 0) return '今天'
-  if (diff === 1) return '明天'
-  if (diff === -1) return '昨天'
+  if (diff === 0) return withWeekday('今天')
+  if (diff === 1) return withWeekday('明天')
+  if (diff === -1) return withWeekday('昨天')
   const parts = dateParts(day)
   if (!parts) return day
-  return `${pad2(parts[1])}-${pad2(parts[2])}`
+  return withWeekday(`${pad2(parts[1])}-${pad2(parts[2])}`)
 }
 
 /** 待办列表的计划 chip 文案;未安排返回空串。 */
@@ -199,11 +199,9 @@ export function formatPlanLabel(todo: Todo, today: string): string {
   return date
 }
 
-/** 周条的星期文案(周一…周日)。 */
+/** 周条的星期文案(周一…周日);与全站日期展示共用 `time.weekdayShort`。 */
 export function weekdayLabel(day: string): string {
-  const parts = dateParts(day)
-  if (!parts) return ''
-  return WEEKDAY_LABELS[new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0).getDay()]
+  return weekdayShort(day)
 }
 
 /** 周条的日号。 */

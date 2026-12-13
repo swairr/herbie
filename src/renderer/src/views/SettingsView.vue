@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { TrackingStatus, UpdateState, UpdateVersion } from '@shared/types'
 import { UPDATE_SETTINGS_KEYS } from '@shared/types'
 import { captureAccelerator } from '../utils'
+import { formatLocalDateWithWeekday, formatLocalShort } from '@shared/time'
 import {
   activityEnabled,
   applyActivityEnabled,
@@ -352,7 +353,7 @@ onBeforeUnmount(() => {
       </p>
       <div v-else-if="updateState.kind === 'available'" class="field wide">
         <div class="update-line">
-          <span>新版本构建于 {{ updateState.builtAt }}</span>
+          <span>新版本构建于 {{ formatLocalDateWithWeekday(updateState.builtAt) }}</span>
           <button class="primary" @click="onApplyUpdate">立即更新</button>
         </div>
       </div>
@@ -364,7 +365,7 @@ onBeforeUnmount(() => {
       </div>
       <div v-else-if="updateState.kind === 'upToDate'" class="ok">已是最新版本</div>
       <em v-if="updateVersion.lastCheck" class="hint last-check">
-        上次检查：{{ new Date(updateVersion.lastCheck).toLocaleString() }}
+        上次检查：{{ formatLocalShort(updateVersion.lastCheck) }}
       </em>
 
       <p v-if="saveError" class="error">保存失败：{{ saveError }}</p>

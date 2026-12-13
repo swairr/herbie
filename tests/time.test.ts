@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   formatLocalShort,
+  formatDateWithWeekday,
+  formatLocalDateWithWeekday,
+  weekdayShort,
   nowIso,
   localDateString,
   splitAtMidnight,
@@ -23,10 +26,10 @@ function seg(start: string, end: string | null, id = 's'): Segment {
 }
 
 describe('time utils', () => {
-  it('formatLocalShort produces YYYY-MM-DD HH:mm', () => {
+  it('formatLocalShort produces YYYY-MM-DD 周X HH:mm', () => {
     const iso = '2026-08-03T00:14:00+08:00'
     const s = formatLocalShort(iso)
-    expect(s).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    expect(s).toMatch(/^\d{4}-\d{2}-\d{2} 周[一二三四五六日] \d{2}:\d{2}$/)
   })
 
   it('formatLocalShort returns empty for null', () => {
@@ -53,7 +56,32 @@ describe('time utils', () => {
 
   it('formatLocalShort handles negative-timezone offsets', () => {
     const s = formatLocalShort('2026-08-02T23:00:00-05:00')
-    expect(s).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    expect(s).toMatch(/^\d{4}-\d{2}-\d{2} 周[一二三四五六日] \d{2}:\d{2}$/)
+  })
+})
+
+describe('weekday formatting', () => {
+  it('labels a local calendar day', () => {
+    expect(weekdayShort('2026-11-02')).toBe('周一')
+    expect(weekdayShort('2026-11-08')).toBe('周日')
+    expect(weekdayShort('2026-12-13')).toBe('周日')
+  })
+
+  it('returns empty for malformed days', () => {
+    expect(weekdayShort('bad')).toBe('')
+    expect(weekdayShort('2026-02-31')).toBe('')
+  })
+
+  it('formats a bare date with its weekday', () => {
+    expect(formatDateWithWeekday('2026-12-13')).toBe('2026-12-13 周日')
+    expect(formatDateWithWeekday('bad')).toBe('bad')
+  })
+
+  it('formats an ISO timestamp using its local calendar day', () => {
+    const iso = '2026-12-13T23:00:00+08:00'
+    expect(formatLocalDateWithWeekday(iso)).toBe(formatDateWithWeekday(localDateString(iso)))
+    expect(formatLocalDateWithWeekday('2026-12-13')).toBe('2026-12-13 周日')
+    expect(formatLocalDateWithWeekday(null)).toBe('')
   })
 })
 
