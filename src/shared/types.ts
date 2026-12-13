@@ -184,6 +184,8 @@ export interface Api {
   }
   journal: {
     list: (day: string) => Promise<JournalEntry[]>
+    /** 闭区间 `[from, to]` 内的条目,按日期与时刻升序;周/月视图一次取回。 */
+    listRange: (from: string, to: string) => Promise<JournalEntry[]>
     create: (input: JournalInput) => Promise<JournalEntry>
     update: (id: string, patch: JournalPatch) => Promise<JournalEntry>
     softDelete: (id: string) => Promise<void>

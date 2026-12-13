@@ -133,6 +133,7 @@ export function createTauriApi(): Api {
     },
     journal: {
       list: (day) => invoke<JournalEntry[]>('journal_list', { day }),
+      listRange: (from, to) => invoke<JournalEntry[]>('journal_list_range', { from, to }),
       create: (input) => invoke<JournalEntry>('journal_create', { input }),
       update: (id, patch) => invoke<JournalEntry>('journal_update', { id, patch }),
       softDelete: (id) => invoke<void>('journal_soft_delete', { id }),

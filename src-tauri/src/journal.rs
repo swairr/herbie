@@ -162,6 +162,28 @@ pub fn list_journals(conn: &Connection, day: &str) -> rusqlite::Result<Vec<Journ
     Ok(list)
 }
 
+/// `listJournalsRange(from, to)`:闭区间内所有未删除条目,按 `(date, 时刻)` 升序。
+/// 周/月视图一次取回整段数据,避免 renderer 逐日发 7/42 次 IPC。
+pub fn list_journals_range(
+    conn: &Connection,
+    from: &str,
+    to: &str,
+) -> rusqlite::Result<Vec<JournalEntry>> {
+    let mut stmt = conn.prepare(
+        "SELECT * FROM journal_entries
+         WHERE date >= ?1 AND date <= ?2 AND deletedAt IS NULL",
+    )?;
+    let rows = stmt.query_map(params![from, to], row_to_journal)?;
+    let mut list: Vec<JournalEntry> = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    list.sort_by(|a, b| {
+        a.date
+            .cmp(&b.date)
+            .then_with(|| journal_sort_key(a).cmp(&journal_sort_key(b)))
+            .then_with(|| a.created_at.cmp(&b.created_at))
+    });
+    Ok(list)
+}
+
 /// `createJournal(input)`:body 空则 Err;date 缺省/空串 → 本地今天;date 规范化为 `YYYY-MM-DD`;
 /// title 空 → None 否则 trim;id=uuid;now=now_iso;事务 INSERT + updateJournalLabels(parseLabels(body));回读。
 pub fn create_journal(conn: &mut Connection, input: &JournalInput) -> Result<JournalEntry, String> {
@@ -453,6 +475,40 @@ mod tests {
         assert_eq!(
             ids(list_journals(&conn, "2020-01-01").unwrap()),
             vec![other.id]
+        );
+    }
+
+    #[test]
+    fn lists_a_date_range_ordered_by_date_then_time() {
+        let mut conn = make();
+        let make_on = |body: &str, date: &str, time: Option<&str>| JournalInput {
+            title: None,
+            body: Some(body.to_string()),
+            date: Some(date.to_string()),
+            time: time.map(str::to_string),
+        };
+        let evening =
+            create_journal(&mut conn, &make_on("evening", "2026-12-01", Some("18:00"))).unwrap();
+        let morning =
+            create_journal(&mut conn, &make_on("morning", "2026-12-01", Some("09:00"))).unwrap();
+        let next_day = create_journal(&mut conn, &make_on("next", "2026-12-02", None)).unwrap();
+        let outside = create_journal(&mut conn, &make_on("outside", "2026-12-05", None)).unwrap();
+        let deleted = create_journal(&mut conn, &make_on("deleted", "2026-12-01", None)).unwrap();
+        soft_delete_journal(&conn, &deleted.id).unwrap();
+
+        let list = list_journals_range(&conn, "2026-12-01", "2026-12-02").unwrap();
+        assert_eq!(
+            ids(list),
+            vec![morning.id.clone(), evening.id.clone(), next_day.id.clone()]
+        );
+        assert_eq!(
+            ids(list_journals_range(&conn, "2026-12-01", "2026-12-01").unwrap()),
+            vec![morning.id, evening.id]
+        );
+        assert!(ids(list_journals_range(&conn, "2027-01-01", "2027-01-31").unwrap()).is_empty());
+        assert_eq!(
+            ids(list_journals_range(&conn, "2026-12-05", "2026-12-05").unwrap()),
+            vec![outside.id]
         );
     }
 

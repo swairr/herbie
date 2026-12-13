@@ -318,6 +318,13 @@ fn journal_list(day: String) -> Result<Vec<JournalEntry>, String> {
 }
 
 #[tauri::command]
+fn journal_list_range(from: String, to: String) -> Result<Vec<JournalEntry>, String> {
+    let g = db::get();
+    let conn = g.as_ref().ok_or("DB not initialized")?;
+    journal::list_journals_range(conn, &from, &to).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn journal_create(input: JournalInput) -> Result<JournalEntry, String> {
     let mut g = db::get();
     let conn = g.as_mut().ok_or("DB not initialized")?;
@@ -551,6 +558,7 @@ pub fn run() {
             todos_scheduled,
             todos_unscheduled,
             journal_list,
+            journal_list_range,
             journal_create,
             journal_update,
             journal_soft_delete,
