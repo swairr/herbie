@@ -3,9 +3,18 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 // 共享弹层:统一 Esc 关闭、遮罩点击、初始焦点、Tab 焦点陷阱与关闭后焦点恢复。
 // 各编辑器只负责内容与按钮行为,不再各自复制 overlay/modal 样式。
-const props = withDefaults(defineProps<{ title: string; width?: string }>(), {
-  width: '420px'
-})
+// `beforeClose` 允许调用方拦截关闭(如日志编辑器未保存修改的二次确认)。
+const props = withDefaults(
+  defineProps<{
+    title: string
+    width?: string
+    beforeClose?: (() => boolean) | null
+  }>(),
+  {
+    width: '420px',
+    beforeClose: null
+  }
+)
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -23,12 +32,18 @@ function focusables(): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
 }
 
+/** 所有关闭入口(Esc / 遮罩)都先经过拦截器;返回 false 时保留弹层。 */
+function requestClose(): void {
+  if (props.beforeClose && props.beforeClose() === false) return
+  emit('close')
+}
+
 function onKeydown(e: KeyboardEvent): void {
   // 输入法组合中的 Esc 属于 IME,不关闭弹层。
   if (e.key === 'Escape' && !e.isComposing) {
     e.preventDefault()
     e.stopPropagation()
-    emit('close')
+    requestClose()
     return
   }
   if (e.key !== 'Tab') return
@@ -64,7 +79,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="overlay" @click.self="emit('close')">
+  <div class="overlay" @click.self="requestClose">
     <div
       ref="modalEl"
       class="modal"

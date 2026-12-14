@@ -4,11 +4,13 @@ import {
   groupItems,
   isComposingKeyboardEvent,
   isActivationKey,
+  isJournalDraftDirty,
   isQuickCreateShortcut,
   journalHead,
-  shouldHideOnEscape
+  shouldHideOnEscape,
+  type JournalDraft
 } from '../src/renderer/src/utils'
-import type { Todo } from '@shared/types'
+import type { JournalEntry, Todo } from '@shared/types'
 
 function make(partial: Partial<Todo>): Todo {
   return {
@@ -103,6 +105,80 @@ describe('isComposingKeyboardEvent', () => {
   it('passes normal key events through', () => {
     expect(isComposingKeyboardEvent({ isComposing: false, keyCode: 13 })).toBe(false)
     expect(isComposingKeyboardEvent({})).toBe(false)
+  })
+})
+
+describe('isJournalDraftDirty', () => {
+  function draft(partial: Partial<JournalDraft> = {}): JournalDraft {
+    return { title: '', body: '', date: '2026-12-13', useTime: false, time: '', ...partial }
+  }
+
+  function original(
+    partial: Partial<Pick<JournalEntry, 'title' | 'body' | 'date' | 'time'>> = {}
+  ): Pick<JournalEntry, 'title' | 'body' | 'date' | 'time'> {
+    return { title: null, body: '', date: '2026-12-13', time: null, ...partial }
+  }
+
+  it('treats an untouched new or existing draft as clean', () => {
+    expect(isJournalDraftDirty(draft(), null, '2026-12-13')).toBe(false)
+    expect(
+      isJournalDraftDirty(draft({ body: 'body' }), original({ body: 'body' }), '2026-12-13')
+    ).toBe(false)
+    expect(isJournalDraftDirty(draft({ title: '' }), original({ title: null }), '2026-12-13')).toBe(
+      false
+    )
+  })
+
+  it('detects edits to title, body, date and default date', () => {
+    expect(isJournalDraftDirty(draft({ body: 'new' }), null, '2026-12-13')).toBe(true)
+    expect(isJournalDraftDirty(draft({ date: '2026-12-14' }), null, '2026-12-13')).toBe(true)
+    expect(
+      isJournalDraftDirty(draft({ body: 'changed' }), original({ body: 'body' }), '2026-12-13')
+    ).toBe(true)
+    expect(isJournalDraftDirty(draft({ title: 'T' }), original({ title: 'T' }), '2026-12-13')).toBe(
+      false
+    )
+    expect(
+      isJournalDraftDirty(draft({ title: 'T2' }), original({ title: 'T' }), '2026-12-13')
+    ).toBe(true)
+  })
+
+  it('compares time only when it is enabled', () => {
+    expect(
+      isJournalDraftDirty(
+        draft({ useTime: true, time: '09:00' }),
+        original({ time: '09:00' }),
+        '2026-12-13'
+      )
+    ).toBe(false)
+    expect(
+      isJournalDraftDirty(
+        draft({ useTime: true, time: '10:00' }),
+        original({ time: '09:00' }),
+        '2026-12-13'
+      )
+    ).toBe(true)
+    expect(
+      isJournalDraftDirty(
+        draft({ useTime: false, time: '09:00' }),
+        original({ time: '09:00' }),
+        '2026-12-13'
+      )
+    ).toBe(true)
+    expect(
+      isJournalDraftDirty(
+        draft({ useTime: false, time: '09:00' }),
+        original({ time: null }),
+        '2026-12-13'
+      )
+    ).toBe(false)
+    expect(
+      isJournalDraftDirty(
+        draft({ useTime: true, time: '09:00' }),
+        original({ time: null }),
+        '2026-12-13'
+      )
+    ).toBe(true)
   })
 })
 

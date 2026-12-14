@@ -148,6 +148,37 @@ export function captureAccelerator(e: KeyboardCapture): CaptureResult {
   return { status: 'captured', accelerator: [...mods, key].join('+') }
 }
 
+export interface JournalDraft {
+  title: string
+  body: string
+  date: string
+  useTime: boolean
+  time: string
+}
+
+/**
+ * 日志编辑器是否存在未保存修改。新建条目以空标题/空正文 + `defaultDate` 为基线,
+ * 编辑条目以原字段为基线;`time` 只在勾选「记录具体时刻」时参与比较(隐藏时刻不算脏)。
+ */
+export function isJournalDraftDirty(
+  draft: JournalDraft,
+  original: Pick<JournalEntry, 'title' | 'body' | 'date' | 'time'> | null,
+  defaultDate: string
+): boolean {
+  const baseTitle = original?.title ?? ''
+  const baseBody = original?.body ?? ''
+  const baseDate = original?.date ?? defaultDate
+  const baseTime = original?.time ?? ''
+  const baseUseTime = Boolean(original?.time)
+  return (
+    draft.title !== baseTitle ||
+    draft.body !== baseBody ||
+    draft.date !== baseDate ||
+    draft.useTime !== baseUseTime ||
+    (draft.useTime && draft.time !== baseTime)
+  )
+}
+
 /** 日志标题:优先 title,否则取正文首行;空内容回退占位。 */
 export function journalHead(entry: Pick<JournalEntry, 'title' | 'body'>): string {
   if (entry.title && entry.title.trim()) return entry.title.trim()
