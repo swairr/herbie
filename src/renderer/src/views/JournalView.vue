@@ -127,10 +127,12 @@ function setMode(next: ViewMode): void {
   mode.value = next
 }
 
-/** 从周/月视图点选日期:进入该日的完整列表(日视图)。 */
-function enterDay(date: string): void {
+/**
+ * 周/月视图点选日期:只切换焦点(选中日),停留在当前视图;
+ * 需要查看该日完整列表时再切到「日」视图。
+ */
+function selectDay(date: string): void {
   day.value = date
-  mode.value = 'day'
 }
 
 function onDayInput(e: Event): void {
@@ -176,9 +178,13 @@ function onSaved(): void {
   void refresh()
 }
 
-watch([mode, day], () => {
-  void refresh()
-})
+// 只看拉取区间是否变化:周/月视图内切换焦点日期时复用已取回的数据,不重复请求。
+watch(
+  () => `${range.value.from}~${range.value.to}`,
+  () => {
+    void refresh()
+  }
+)
 
 watch(mode, (next) => {
   try {
@@ -260,11 +266,11 @@ onBeforeUnmount(() => {
           class="week-col"
           :class="{ today: d === today, selected: d === day }"
         >
-          <button class="week-col-head" @click="enterDay(d)">
+          <button class="week-col-head" @click="selectDay(d)">
             <span class="wd">{{ weekdayShort(d) }}</span>
             <span class="dn">{{ dayOfMonth(d) }}</span>
           </button>
-          <div class="week-col-body" @click="enterDay(d)">
+          <div class="week-col-body" @click="selectDay(d)">
             <button
               v-for="e in visibleFor(d, WEEK_VISIBLE)"
               :key="e.id"
@@ -277,9 +283,9 @@ onBeforeUnmount(() => {
             <button
               v-if="hiddenFor(d, WEEK_VISIBLE) > 0"
               class="overflow-badge"
-              :aria-label="`还有 ${hiddenFor(d, WEEK_VISIBLE)} 条日志，点击查看当日`"
-              :title="`还有 ${hiddenFor(d, WEEK_VISIBLE)} 条日志，点击查看当日`"
-              @click.stop="enterDay(d)"
+              :aria-label="`还有 ${hiddenFor(d, WEEK_VISIBLE)} 条日志`"
+              :title="`还有 ${hiddenFor(d, WEEK_VISIBLE)} 条日志，切换到日视图查看`"
+              @click.stop="selectDay(d)"
             >
               <span class="dot"></span>+{{ hiddenFor(d, WEEK_VISIBLE) }}
             </button>
@@ -306,9 +312,10 @@ onBeforeUnmount(() => {
           role="button"
           tabindex="0"
           :aria-label="`${cell.date} ${weekdayShort(cell.date)}，${countFor(cell.date)} 条日志`"
-          @click="enterDay(cell.date)"
-          @keydown.enter="enterDay(cell.date)"
-          @keydown.space.prevent="enterDay(cell.date)"
+          :aria-pressed="cell.date === day"
+          @click="selectDay(cell.date)"
+          @keydown.enter="selectDay(cell.date)"
+          @keydown.space.prevent="selectDay(cell.date)"
         >
           <div class="month-cell-head">
             <span class="dn">{{ dayOfMonth(cell.date) }}</span>
@@ -328,9 +335,9 @@ onBeforeUnmount(() => {
             <button
               v-if="hiddenFor(cell.date, MONTH_VISIBLE) > 0"
               class="overflow-badge"
-              :aria-label="`还有 ${hiddenFor(cell.date, MONTH_VISIBLE)} 条日志，点击查看当日`"
-              :title="`还有 ${hiddenFor(cell.date, MONTH_VISIBLE)} 条日志，点击查看当日`"
-              @click.stop="enterDay(cell.date)"
+              :aria-label="`还有 ${hiddenFor(cell.date, MONTH_VISIBLE)} 条日志`"
+              :title="`还有 ${hiddenFor(cell.date, MONTH_VISIBLE)} 条日志，切换到日视图查看`"
+              @click.stop="selectDay(cell.date)"
               @keydown.stop
             >
               <span class="dot"></span>+{{ hiddenFor(cell.date, MONTH_VISIBLE) }}
